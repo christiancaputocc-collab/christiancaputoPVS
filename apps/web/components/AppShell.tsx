@@ -1,0 +1,301 @@
+'use client';
+
+import { P, ROLE_LABELS, screensFor, type Role, type SessionClinic } from '@pvs/shared';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { chooseClinic, signOut } from '@/app/app/auth-actions';
+import { CancelButton, Dialog } from './Dialog';
+import { Badge, Icon } from './ui';
+
+const NAV: Record<string, { href: string; label: string }> = {
+  inventory: { href: '/app/inventory', label: P.nav.inventory },
+  users: { href: '/app/users', label: P.nav.users },
+  settings: { href: '/app/settings', label: P.nav.settings },
+  clinics: { href: '/app/clinics', label: P.nav.clinics },
+};
+
+export function ClinicRows({
+  clinics,
+  currentId,
+  back,
+  onCurrent,
+}: {
+  clinics: SessionClinic[];
+  currentId?: string;
+  back?: string;
+  onCurrent?: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <ul className="clinic-rows">
+      {clinics.map((c) => {
+        const current = c.id === currentId;
+        return (
+          <li key={c.id}>
+            <form
+              action={chooseClinic}
+              onSubmit={(e) => {
+                if (current) {
+                  e.preventDefault();
+                  onCurrent?.();
+                } else setBusy(c.id);
+              }}
+            >
+              <input type="hidden" name="clinic_id" value={c.id} />
+              <input type="hidden" name="back" value={back ?? ''} />
+              <button
+                type="submit"
+                className={`clinic-row${current ? ' current' : ''}`}
+                disabled={busy !== null && busy !== c.id}
+                aria-busy={busy === c.id || undefined}
+              >
+                <span>
+                  <span className="name">{c.name}</span>
+                  {c.address ? (
+                    <span className="address" style={{ display: 'block' }}>
+                      {c.address}
+                    </span>
+                  ) : null}
+                </span>
+                {current ? (
+                  <Badge kind="badge-controlled" icon="check">
+                    {P.current}
+                  </Badge>
+                ) : (
+                  <Icon name="chevron-right" />
+                )}
+              </button>
+            </form>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function AccountMenu({ name, role }: { name: string; role: Role }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('click', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+  return (
+    <div className="account-menu" ref={ref}>
+      <button
+        type="button"
+        className="account-button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        aria-label={`${P.account}: ${name}, ${ROLE_LABELS[role]}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="user" />
+        <span className="account-text">
+          <span className="name">{name}</span>
+          <span className="role">{ROLE_LABELS[role]}</span>
+        </span>
+        <Icon name="chevron-down" />
+      </button>
+      {open ? (
+        <div className="menu-popover">
+          <form action={signOut}>
+            <button type="submit" className="btn btn-tertiary">
+              <Icon name="log-out" />
+              {P.signOut}
+            </button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AppBar({
+  clinic,
+  children,
+  menuButton,
+}: {
+  clinic?: SessionClinic;
+  children?: ReactNode;
+  menuButton?: ReactNode;
+}) {
+  return (
+    <header className="appbar">
+      <div className="appbar-inner">
+        {menuButton}
+        {/* Not a link (A4). In the first 15% of the bar (BRAND). */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/pvs-logo-horizontal-reversed.svg"
+          alt={P.logoAlt}
+          className="appbar-logo appbar-logo-full"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/pvs-mark-reversed.svg" alt={P.logoAlt} className="appbar-logo-mark" />
+        {clinic ? (
+          <>
+            <span className="appbar-divider" aria-hidden="true" />
+            <div className="clinic-context" aria-label={`${P.clinic} ${clinic.name}`}>
+              <span className="font-label-caps">{P.clinic}</span>
+              <span className="clinic-name" title={clinic.name}>
+                {clinic.name}
+              </span>
+            </div>
+          </>
+        ) : null}
+        {children}
+      </div>
+      <div className="appbar-rule" aria-hidden="true" />
+    </header>
+  );
+}
+
+export function AppShell({
+  name,
+  role,
+  clinic,
+  clinics,
+  canSwitch,
+  children,
+}: {
+  name: string;
+  role: Role;
+  clinic: SessionClinic;
+  clinics: SessionClinic[];
+  canSwitch: boolean;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const router = useRouter();
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const switched = params.get('switched');
+  const switchedClinic = switched ? clinics.find((c) => c.id === switched) : undefined;
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastPaused = useRef(false);
+  useEffect(() => {
+    if (!switchedClinic) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- show the toast once after a switch
+    setToast(P.nowViewing(switchedClinic.name));
+    document.querySelector<HTMLElement>('main h1')?.focus();
+    router.replace(pathname);
+  }, [switchedClinic, router, pathname]);
+  useEffect(() => {
+    if (!toast) return;
+    const tick = () => {
+      toastTimer.current = setTimeout(() => (toastPaused.current ? tick() : setToast(null)), 6000);
+    };
+    tick();
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, [toast]);
+  const screens = screensFor(role);
+  const back = pathname.startsWith('/app/inventory/') ? '/app/inventory' : pathname;
+  return (
+    <>
+      <a href="#main" className="skip-link">
+        {P.skipToContent}
+      </a>
+      <AppBar
+        clinic={clinic}
+        menuButton={
+          <button
+            type="button"
+            className="btn-inverse-link menu-toggle"
+            aria-expanded={navOpen}
+            aria-controls="main-nav"
+            onClick={() => setNavOpen((o) => !o)}
+          >
+            <Icon name="menu" />
+            {P.menu}
+          </button>
+        }
+      >
+        {canSwitch ? (
+          <button type="button" className="btn-inverse-link" onClick={() => setSwitchOpen(true)}>
+            <Icon name="arrow-right-left" />
+            {P.switchClinic}
+          </button>
+        ) : null}
+        <span className="appbar-spacer" />
+        <AccountMenu name={name} role={role} />
+      </AppBar>
+      <div className="shell">
+        <nav id="main-nav" aria-label={P.mainNav} className={`sidenav${navOpen ? ' open' : ''}`}>
+          <ul>
+            {screens.map((s) => {
+              const item = NAV[s]!;
+              const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <li key={s}>
+                  <Link
+                    href={item.href}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => setNavOpen(false)}
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <main id="main" className="content" tabIndex={-1}>
+          <div className="content-inner">{children}</div>
+        </main>
+      </div>
+      {canSwitch ? (
+        <Dialog open={switchOpen} onClose={() => setSwitchOpen(false)} title={P.switchClinicTitle}>
+          <p className="muted font-small" style={{ marginBottom: 'var(--space-4)' }}>
+            {P.switchClinicHelp}
+          </p>
+          <ClinicRows
+            clinics={clinics}
+            currentId={clinic.id}
+            back={back}
+            onCurrent={() => setSwitchOpen(false)}
+          />
+          <div className="dialog-actions">
+            <CancelButton onClick={() => setSwitchOpen(false)} />
+          </div>
+        </Dialog>
+      ) : null}
+      {toast ? (
+        <div
+          className="toast"
+          role="status"
+          onMouseEnter={() => (toastPaused.current = true)}
+          onMouseLeave={() => (toastPaused.current = false)}
+          onFocus={() => (toastPaused.current = true)}
+          onBlur={() => (toastPaused.current = false)}
+        >
+          <Icon name="circle-check" />
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={P.close}
+            onClick={() => setToast(null)}
+          >
+            <Icon name="x" />
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}

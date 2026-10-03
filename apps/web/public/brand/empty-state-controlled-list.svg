@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" width="200" height="160" aria-hidden="true" focusable="false">
+  <!-- PROPOSAL, PVS-009 rev 3 (LAYOUT-009 F24). First-use empty state for the S6 Clinic controlled list ("No clinic-added drugs").
+       Canon BRAND Imagery rules: flat, 2 px strokes with round caps and joins (Lucide weight), outlines teal-700 #03616C,
+       fills from three light tints (teal-50 #ECFAFC, teal-100 #D7F3F8, green-50 #EFFBEF) plus white, nothing finer than ~4 px,
+       no characters, nothing that reads as a status (no lock, tick, cross or triangle), no amber/red/gradient.
+       Objects: an open ring binder with blank ruled pages and an index tab, and a vial on the shelf.
+       No paw accent here, so the view has none. Decorative only: alt="" / aria-hidden. Centred above the heading. -->
+  <circle cx="100" cy="82" r="66" fill="#ECFAFC"/>
+  <g stroke="#03616C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- index tab behind the right page -->
+    <rect vector-effect="non-scaling-stroke" x="118" y="46" width="16" height="14" rx="3" fill="#EFFBEF"/>
+    <!-- binder cover -->
+    <rect vector-effect="non-scaling-stroke" x="44" y="52" width="104" height="72" rx="5" fill="#D7F3F8"/>
+    <!-- pages -->
+    <rect vector-effect="non-scaling-stroke" x="51" y="58" width="44" height="60" rx="2" fill="#FFFFFF"/>
+    <rect vector-effect="non-scaling-stroke" x="97" y="58" width="44" height="60" rx="2" fill="#FFFFFF"/>
+    <!-- blank ruled lines -->
+    <path vector-effect="non-scaling-stroke" d="M58 72 H88 M58 84 H88 M58 96 H80"/>
+    <path vector-effect="non-scaling-stroke" d="M104 72 H134 M104 84 H128"/>
+    <!-- rings -->
+    <circle vector-effect="non-scaling-stroke" cx="96" cy="70" r="3.5" fill="#EFFBEF"/>
+    <circle vector-effect="non-scaling-stroke" cx="96" cy="88" r="3.5" fill="#EFFBEF"/>
+    <circle vector-effect="non-scaling-stroke" cx="96" cy="106" r="3.5" fill="#EFFBEF"/>
+    <!-- vial -->
+    <rect vector-effect="non-scaling-stroke" x="156" y="100" width="14" height="24" rx="4" fill="#D7F3F8"/>
+    <rect vector-effect="non-scaling-stroke" x="154" y="93" width="18" height="7" rx="2" fill="#FFFFFF"/>
+    <path vector-effect="non-scaling-stroke" d="M159 111 H167"/>
+    <!-- shelf -->
+    <path vector-effect="non-scaling-stroke" d="M28 124 H176"/>
+    <path vector-effect="non-scaling-stroke" d="M40 124 V134 M164 124 V134"/>
+  </g>
+</svg>

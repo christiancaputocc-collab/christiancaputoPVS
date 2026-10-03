@@ -1,0 +1,115 @@
+-- PVS-011 database tests (pgTAP). Run with `pnpm supabase test db` against the seeded local stack.
+-- Everything runs in one transaction and is rolled back.
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path = public, extensions;
+
+select plan(53);
+
+-- Act as a seeded account: sets the JWT claims PostgREST would set, then becomes `authenticated`.
+create function pg_temp.act_as(p_email text) returns void language plpgsql as $$
+declare v uuid;
+begin
+  execute 'reset role';
+  select id into v from auth.users where email = p_email;
+  perform set_config('request.jwt.claims', json_build_object('sub', v, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', v::text, true);
+  execute 'set local role authenticated';
+end;
+$$;
+grant execute on function pg_temp.act_as(text) to authenticated;
+
+-- ------------------------------------------------------------------ tag rules (G4.8; checks 42–47)
+select is(private.expiry_tag('2026-03-01', 5, 30, '2026-03-01'), 'expired', 'expires today counts as Expired (decision 34, check 43)');
+select is(private.expiry_tag('2026-02-01', 5, 30, '2026-03-01'), 'expired', 'past date is Expired');
+select is(private.expiry_tag('2026-03-02', 5, 30, '2026-03-01'), 'expiring', 'tomorrow is Expiring (check 42)');
+select is(private.expiry_tag('2026-03-31', 5, 30, '2026-03-01'), 'expiring', 'today + window is still Expiring');
+select is(private.expiry_tag('2026-04-01', 5, 30, '2026-03-01'), null, 'beyond the window: no tag');
+select is(private.expiry_tag('2026-02-01', 0, 30, '2026-03-01'), null, 'no expiry tag when the lot has 0 on hand (check 44)');
+select is(private.is_below_reorder(4, 5), true, 'below reorder point when total < reorder point (check 45)');
+select is(private.is_below_reorder(5, 5), false, 'equal to reorder point is not below');
+select is(private.is_below_reorder(0, 0), false, 'reorder point 0 never tags');
+-- Arizona 11:30 PM (UTC-7, no DST) on 2026-03-01 is 06:30 UTC on 2026-03-02 (check 47, decision 33).
+select is(private.clinic_today('America/Phoenix', '2026-03-02 06:30:00+00'), '2026-03-01'::date, 'Arizona 11:30 PM is still that clinic day');
+select is(private.clinic_today('America/Chicago', '2026-03-02 06:30:00+00'), '2026-03-02'::date, 'the same instant is the next day in Chicago');
+select is(private.expiry_tag('2026-03-02', 5, 30, private.clinic_today('America/Phoenix', '2026-03-02 06:30:00+00')), 'expiring',
+  'a lot expiring 03-02 is Expiring (not Expired) in Arizona at 11:30 PM on 03-01');
+
+-- ------------------------------------------------------------------ append-only (check 21)
+select throws_ok($$ update public.audit_log set reason = 'x' $$, '42501', null, 'postgres cannot update audit_log');
+select throws_ok($$ delete from public.stock_movements $$, '42501', null, 'postgres cannot delete stock_movements');
+select throws_ok($$ truncate public.item_changes $$, '42501', null, 'postgres cannot truncate item_changes');
+select throws_ok($$ delete from public.clinic_controlled_drugs $$, '42501', null, 'controlled list entries cannot be deleted');
+set local role service_role;
+select throws_ok($$ update public.audit_log set reason = 'x' $$, '42501', null, 'service_role cannot update audit_log');
+select throws_ok($$ delete from public.audit_log $$, '42501', null, 'service_role cannot delete audit_log');
+reset role;
+
+-- ------------------------------------------------------------------ clinic separation (checks 3, 16)
+select pg_temp.act_as('tech@clinic-a.pvs.test');
+select ok((select count(*) from public.inventory_rows) > 0, 'T- sees Clinic A inventory');
+select is((select count(*) from public.inventory_rows where clinic_id = 'b0000000-0000-4000-8000-00000000000b')::int, 0, 'T- sees no Clinic B inventory');
+select is((select count(*) from public.clinics where id = 'b0000000-0000-4000-8000-00000000000b')::int, 0, 'T- cannot read Clinic B');
+select is((select count(*) from public.audit_log)::int, 0, 'T- reads no audit lines (check 36)');
+select is((select count(*) from public.stock_movements)::int, 0, 'T- reads no movement lines (check 36)');
+select is((select count(*) from public.clinic_accounts where id <> auth.uid())::int, 0, 'T- reads no other accounts, only their own (check 16)');
+select throws_ok($$ insert into public.accounts (id, name, email, role, clinic_id) values (gen_random_uuid(), 'x', 'x@x.test', 'staff_member', 'a0000000-0000-4000-8000-00000000000a') $$,
+  '42501', null, 'T- cannot write accounts directly');
+select throws_ok($$ select public.save_clinic_settings('a0000000-0000-4000-8000-00000000000a', 'X', 'Y', 'AB1234567', 30, 'America/Chicago') $$,
+  '42501', 'pvs:not_allowed', 'T- cannot save clinic settings (server-side role check)');
+
+select pg_temp.act_as('im@clinic-a.pvs.test');
+select is((select count(*) from public.inventory_rows where clinic_id = 'b0000000-0000-4000-8000-00000000000b')::int, 0, 'IM of A sees no Clinic B inventory');
+select ok((select count(*) from public.clinic_accounts where for_clinic_id = 'a0000000-0000-4000-8000-00000000000a') > 0, 'IM reads the Clinic A account list');
+select is((select count(*) from public.clinic_accounts where for_clinic_id = 'b0000000-0000-4000-8000-00000000000b')::int, 0, 'IM reads no Clinic B accounts');
+select throws_ok($$ select public.add_clinic('X', 'Y', 'AB1234567', 30, 'America/Chicago') $$, '42501', 'pvs:not_allowed', 'IM cannot add a clinic (Owner only, check 16)');
+select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'New IM', 'new-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, null) $$,
+  '42501', 'pvs:not_allowed', 'IM cannot add another IM');
+
+select pg_temp.act_as('owner@pvs.test');
+select ok((select count(*) from public.inventory_rows where clinic_id = 'b0000000-0000-4000-8000-00000000000b') > 0, 'Owner reads Clinic B inventory');
+select is((select count(*) from public.clinics where id in ('a0000000-0000-4000-8000-00000000000a', 'b0000000-0000-4000-8000-00000000000b'))::int, 2, 'Owner reads both seeded clinics (A and B)');
+
+-- ------------------------------------------------------------------ roles and IM rules (checks 12, 13)
+select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second IM', 'second-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, null) $$,
+  null, null, 'adding a second IM without an outgoing role is refused (never two IMs)');
+select lives_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second IM', 'second-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, 'technician') $$,
+  'Owner can replace the IM by naming the outgoing role');
+reset role;
+select is((select count(*) from public.accounts where clinic_id = 'a0000000-0000-4000-8000-00000000000a' and role = 'inventory_manager')::int, 1, 'still exactly one IM');
+select is((select role::text from public.accounts where email = 'im@clinic-a.pvs.test'), 'technician', 'the outgoing IM got the chosen role');
+select is((select count(*) from public.audit_log where action = 'account_added' and target_name = 'Second IM')::int, 1, 'the add wrote an account history line');
+
+-- ------------------------------------------------------------------ password rules (F22, F30)
+select throws_ok($$ select private.check_password('short') $$, '22023', 'pvs:password_too_short', 'under 12 characters is refused');
+select lives_ok($$ select private.check_password(repeat('a', 64)) $$, '64 ASCII characters are accepted');
+select throws_ok($$ select private.check_password(repeat('a', 65)) $$, '22023', 'pvs:password_too_long', '65 characters are refused');
+select lives_ok($$ select private.check_password(repeat('é', 36)) $$, '36 accented letters (72 bytes) are accepted');
+select throws_ok($$ select private.check_password(repeat('é', 37)) $$, '22023', 'pvs:password_too_long_to_store', '37 accented letters (74 bytes) are refused, not truncated');
+select throws_ok($$ select private.check_password(repeat(U&'\+01F600', 19)) $$, '22023', 'pvs:password_too_long_to_store', '19 emoji (76 bytes, 19 characters) are refused');
+
+-- ------------------------------------------------------------------ forced change and the hook (checks 6, 49–52)
+select pg_temp.act_as('new-tech@clinic-a.pvs.test');
+select is((select count(*) from public.inventory_rows)::int, 0, 'an account on its temporary password reads no data until it changes it');
+select throws_ok($$ select public.change_temporary_password('pvs-temp-password-1') $$, '22023', 'pvs:password_same_as_temporary', 'the new password cannot be the temporary one');
+reset role;
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'former-vet@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error' ->> 'http_code',
+  '403', 'the hook refuses a deactivated account');
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error' ->> 'http_code',
+  '403', 'the hook refuses a temporary password older than 7 days');
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'recovery')) -> 'error',
+  null, 'the hook lets a reset-link session through (F21, check 52)');
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'new-tech@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error',
+  null, 'the hook lets a fresh temporary password through (forced change happens next)');
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'im@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error',
+  null, 'the hook lets an active account through');
+
+-- ------------------------------------------------------------------ clinic settings (checks 11, 28, 61, 62)
+select pg_temp.act_as('owner@pvs.test');
+select throws_ok($$ select public.save_clinic_settings('a0000000-0000-4000-8000-00000000000a', 'Test Clinic A', 'Addr', 'a1-234 567', 30, 'America/Chicago') $$,
+  '22023', 'pvs:invalid:dea_number', 'a DEA number that is not 2 letters + 7 digits after cleanup is refused (check 61)');
+select throws_ok($$ select public.save_clinic_settings('a0000000-0000-4000-8000-00000000000a', 'Test Clinic A', 'Addr', 'AT1234563', 30, 'Europe/Paris') $$,
+  '22023', 'pvs:invalid:time_zone', 'a time zone off the list is refused (check 62)');
+
+select * from finish();
+rollback;
