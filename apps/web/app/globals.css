@@ -183,13 +183,17 @@ a:hover {
 .btn-tertiary:active {
   color: var(--color-brand-teal-800);
 }
-/* Destructive hover: BRAND has no darker error token (F7), so the label is underlined. */
+/* Destructive states: BRAND PVS-012. Hover and pressed are fill changes, no underline (ruling B3). */
 .btn-destructive {
-  background: var(--color-error-700);
+  background: var(--color-action-destructive);
   color: var(--color-text-inverse);
 }
 .btn-destructive:hover {
-  text-decoration: underline;
+  background: var(--color-action-destructive-hover);
+  color: var(--color-text-inverse);
+}
+.btn-destructive:active {
+  background: var(--color-action-destructive-pressed);
 }
 .btn:disabled,
 .btn[aria-disabled='true'] {
@@ -813,8 +817,22 @@ table.data tr.opens:hover {
   flex-wrap: wrap;
 }
 
-/* G4.4 dialogs (native <dialog>). TODO(F7, token missing): the scrim opacity over
-   color-brand-teal-900 isn't a BRAND token, so ::backdrop keeps the browser default. */
+/* G4.4 dialogs (native <dialog>). Scrim: BRAND PVS-012 color-scrim. It fades in over 150 ms
+   ease-out where ::backdrop animations are supported (BRAND "Scrim", motion values proposed in
+   PVS-012); it disappears at once on close. No fade under reduced motion (below). Clicking the
+   scrim still does nothing (rulings B1/B2 open). */
+dialog::backdrop {
+  background: var(--color-scrim);
+  animation: scrim-in 150ms ease-out;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 dialog.dialog {
   width: min(var(--layout-dialog-max), 90vw);
   min-width: min(var(--layout-dialog-min), 90vw);
@@ -1084,7 +1102,8 @@ dialog.dialog {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  dialog::backdrop {
     animation: none !important;
     transition: none !important;
   }

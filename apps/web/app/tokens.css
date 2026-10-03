@@ -46,6 +46,10 @@
   --color-error-700: #B02B27;
   --color-info-50: #EFF6FF;
   --color-info-700: #195DAA;
+  --color-action-destructive: #B02B27;
+  --color-action-destructive-hover: #9F1617;
+  --color-action-destructive-pressed: #8B000A;
+  --color-scrim: rgba(0, 46, 55, 0.52);
   --color-primary: #097583;
   --color-text-default: #002E37;
   --color-text-muted: #525D60;
@@ -96,6 +100,7 @@
   --shadow-2: 0 2px 4px rgba(0,46,55,0.06), 0 4px 12px rgba(0,46,55,0.10);
   --shadow-3: 0 4px 8px rgba(0,46,55,0.06), 0 12px 32px rgba(0,46,55,0.14);
   --opacity-paw-watermark: 0.12;
+  --opacity-scrim: 0.52;
   --layout-breakpoint-compact: 768px;
   --layout-breakpoint-two-column: 960px;
   --layout-breakpoint-wide: 1280px;
