@@ -5,6 +5,11 @@
  *
  * The lucide-react package isn't on STACK's pre-approved list, so the few icons this slice uses
  * are vendored here as their original SVG markup (see HANDOFF.md, risks and questions).
+ *
+ * `pill-x` is not Lucide: it's the PVS icon derived from Lucide `pill` (ISC licence, (c) Lucide
+ * contributors), BRAND PVS-014 "Derived icons", paths copied exactly from
+ * proposals/work/layout-014/icons/pill-x.svg. BRAND names brand-assets/icons/pill-x.svg as its
+ * canon file; that file wasn't in brand-assets/ when this was built (2026-10-03).
  */
 export const ICONS = {
   'arrow-right-left':
@@ -40,6 +45,14 @@ export const ICONS = {
   globe:
     '<circle cx="12" cy="12" r="10"/> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/> <path d="M2 12h20"/>',
   menu: '<path d="M4 5h16"/> <path d="M4 12h16"/> <path d="M4 19h16"/>',
+  // LAYOUT-014 (lucide-static 1.51.0, unchanged)
+  pill: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/> <path d="m8.5 8.5 7 7"/>',
+  'chevrons-up-down': '<path d="m7 15 5 5 5-5"/> <path d="m7 9 5-5 5 5"/>',
+  'arrow-up': '<path d="m5 12 7-7 7 7"/> <path d="M12 19V5"/>',
+  'arrow-down': '<path d="M12 5v14"/> <path d="m19 12-7 7-7-7"/>',
+  // PVS derived icon (see the header): Technician without controlled permissions, and Staff member
+  'pill-x':
+    '<path d="m7.95 15.65 7-7a3.465 3.465 0 1 0-4.9-4.9l-7 7a3.465 3.465 0 1 0 4.9 4.9Z"/> <path d="m6.55 6.55 4.9 4.9"/> <path d="m14 14 7 7"/> <path d="m21 14-7 7"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -6,7 +6,17 @@
  * Nothing here is new wording: where the spec names a state without wording, the label says so
  * (for example the F30 message, which waits on this build's answer).
  */
+import type { Role } from './roles';
 const ph = (s: string) => `${s} [placeholder]`;
+/** LAYOUT-014 §4.11 full role names for the Role filter and its pill (used only with a marker). */
+const ROLE_FULL: Record<Role, string> = {
+  owner: 'Owner',
+  inventory_manager: 'Inventory manager',
+  veterinarian: 'Veterinarian',
+  technician_controlled: 'Technician, with controlled drug permissions',
+  technician: 'Technician, without controlled drug permissions',
+  staff_member: 'Staff member',
+};
 
 export const P = {
   // Brand and shell (G1)
@@ -208,6 +218,73 @@ export const P = {
   active: ph('Active'),
   deactivated: ph('Deactivated'),
   removed: ph('Removed'),
+  // S5 list, LAYOUT-014 rev 2 (role tags, search, filter, sort, Deactivated section). Copy is
+  // the spec's [placeholder] text; Content owns the final words.
+  roleTag: {
+    /** Visually hidden remainder of the tag's accessible name (§4.9). */
+    withRemainder: ', with controlled drug permissions [placeholder]',
+    withoutRemainder: ', without controlled drug permissions [placeholder]',
+    /** Tooltip text (§4.1, §4.5): the full role in words. */
+    tooltip: (short: string, controlled: boolean) =>
+      `${short}, ${controlled ? 'with' : 'without'} controlled drug permissions [ph]`,
+    unknown: '[placeholder] Role unknown',
+  },
+  searchByName: 'Search by name [placeholder]',
+  searchPlaceholder: '[placeholder] Name',
+  clearSearch: 'Clear search [placeholder]',
+  allRoles: 'All roles [placeholder]',
+  /** Role filter options: full role names, so the two Technicians aren't ambiguous (§4.11). */
+  roleFilterOption: {
+    owner: ph(ROLE_FULL.owner),
+    inventory_manager: ph(ROLE_FULL.inventory_manager),
+    veterinarian: ph(ROLE_FULL.veterinarian),
+    technician_controlled: ph(ROLE_FULL.technician_controlled),
+    technician: ph(ROLE_FULL.technician),
+    staff_member: ph(ROLE_FULL.staff_member),
+  },
+  controlledDrugAccess: 'Controlled drug access [placeholder]',
+  accessOption: {
+    all: 'All [placeholder]',
+    with: 'With controlled drug permissions [placeholder]',
+    without: 'Without controlled drug permissions [placeholder]',
+  },
+  /** Pill labels (§4.11): "Role: Veterinarian", "Controlled drug access: With". */
+  rolePill: (role: Role) => `Role: ${ROLE_FULL[role]} [placeholder]`,
+  accessPill: (withAccess: boolean) =>
+    `Controlled drug access: ${withAccess ? 'With' : 'Without'} [placeholder]`,
+  removeRolePill: (role: Role) => `Remove filter: Role, ${ROLE_FULL[role]} [placeholder]`,
+  removeAccessPill: (withAccess: boolean) =>
+    `Remove filter: Controlled drug access, ${withAccess ? 'With' : 'Without'} [placeholder]`,
+  clearAll: 'Clear all [placeholder]',
+  activeAccounts: (n: number) => `[placeholder] ${n} active accounts`,
+  activeAccountsOf: (m: number, n: number) => `[placeholder] ${m} of ${n} active accounts`,
+  deactivatedMatch: (m: number, n: number) =>
+    `[placeholder] ${m} of ${n} deactivated accounts match.`,
+  activeCaption: '[placeholder] Active accounts',
+  deactivatedCaption: '[placeholder] Deactivated accounts',
+  sortOption: {
+    'role-asc': 'Role, Owner first [ph]',
+    'role-desc': 'Role, Staff member first [ph]',
+    'name-asc': 'Name, A to Z [ph]',
+    'name-desc': 'Name, Z to A [ph]',
+  },
+  /** Status announcement after a sort change, e.g. "Sorted by role, Owner first" (§4.11). */
+  sortedBy: {
+    'role-asc': '[placeholder] Sorted by role, Owner first',
+    'role-desc': '[placeholder] Sorted by role, Staff member first',
+    'name-asc': '[placeholder] Sorted by name, A to Z',
+    'name-desc': '[placeholder] Sorted by name, Z to A',
+  },
+  noActiveMatch: '[placeholder] No active accounts match',
+  noActiveMatchButDeactivated: (m: number) =>
+    `[placeholder] No active accounts match. ${m} deactivated ${m === 1 ? 'account matches' : 'accounts match'}.`,
+  clearSearchAndFilters: 'Clear search and filters [placeholder]',
+  deactivatedSection: (n: number) => `Deactivated accounts (${n}) [placeholder]`,
+  deactivatedSectionOf: (m: number, n: number) =>
+    `Deactivated accounts (${m} of ${n} match) [placeholder]`,
+  noDeactivatedMatch: '[placeholder] No deactivated accounts match',
+  filtersAndSort: 'Filters and sort [placeholder]',
+  sortBy: 'Sort by [placeholder]',
   noOtherAccountsTitle: '[placeholder] No other accounts yet',
   noOtherAccountsLine: '[placeholder: one muted line]',
   accountHistory: 'Account history [placeholder]',
@@ -272,8 +349,10 @@ export const P = {
     accountAdded: (name: string) => `[placeholder: account added] ${name}`,
     accountSaved: (name: string) => `[placeholder: changes saved] ${name}`,
     tempSet: (name: string) => `[placeholder: temporary password set] ${name}`,
-    deactivated: (name: string) => `[placeholder: deactivated] ${name}`,
-    reactivated: (name: string) => `[placeholder: reactivated] ${name}`,
+    // LAYOUT-014 §4.10 banners
+    deactivated: (name: string) =>
+      `[placeholder] ${name} deactivated. Their account is now under Deactivated accounts.`,
+    reactivated: (name: string) => `[placeholder] ${name} reactivated. They can sign in again.`,
     deleted: (name: string) => `[placeholder: account deleted] ${name}`,
     clinicDetails: '[placeholder] Clinic details saved',
     drugAdded: (drug: string) => `[placeholder: drug added] ${drug}`,

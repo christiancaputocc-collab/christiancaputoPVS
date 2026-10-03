@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
-import { scrimNative } from '@pvs/tokens';
+import { duration, easing, scrimNative } from '@pvs/tokens';
 import { color, gradient, gradientFallback, layout, radius, shadow, space, type } from '../theme';
 import { Body, Button, H1, Icon } from './ui';
 
@@ -34,15 +34,17 @@ const logoRule = {
   experimental_backgroundImage: gradient.logo,
 } as object;
 
-// Scrim motion (BRAND "Scrim", PVS-012; values proposed there): fade in 150 ms ease-out, out
-// 100 ms ease-in. CSS ease-out / ease-in curves.
+// Scrim motion (BRAND "Scrim", PVS-012, and "Bottom sheet motion", PVS-014): the scrim fades on
+// its own timing, in 150 ms ease-out and out 100 ms ease-in. BRAND names no tokens for these two
+// values, so they stay constants here.
 const SCRIM_IN_MS = 150;
 const SCRIM_OUT_MS = 100;
-const EASE_OUT = Easing.bezier(0, 0, 0.58, 1);
-const EASE_IN = Easing.bezier(0.42, 0, 1, 1);
-// The sheet keeps the slide it had under Modal animationType="slide". BRAND has no slide-duration
-// token, so this mirrors the platform's ~300 ms modal slide rather than introducing a new value.
-const SHEET_SLIDE_MS = 300;
+// Sheet slide (BRAND PVS-014 tokens duration-sheet-enter / easing-sheet-enter and
+// duration-sheet-exit / easing-sheet-exit): in 250 ms ease-out, out 200 ms ease-in.
+const SHEET_ENTER_MS = duration.sheetEnter;
+const SHEET_EXIT_MS = duration.sheetExit;
+const EASE_OUT = Easing.bezier(...easing.sheetEnter);
+const EASE_IN = Easing.bezier(...easing.sheetExit);
 const nativeDriver = Platform.OS !== 'web';
 
 /** The OS reduce-motion setting (AccessibilityInfo), kept current while the app runs. */
@@ -109,11 +111,11 @@ export function Sheet({
     const anim = visible
       ? Animated.parallel([
           timing(scrim, 1, SCRIM_IN_MS, EASE_OUT),
-          timing(slide, 0, SHEET_SLIDE_MS, EASE_OUT),
+          timing(slide, 0, SHEET_ENTER_MS, EASE_OUT),
         ])
       : Animated.parallel([
           timing(scrim, 0, SCRIM_OUT_MS, EASE_IN),
-          timing(slide, 1, SHEET_SLIDE_MS, EASE_IN),
+          timing(slide, 1, SHEET_EXIT_MS, EASE_IN),
         ]);
     anim.start(({ finished }) => {
       if (finished && !visible) setMounted(false);

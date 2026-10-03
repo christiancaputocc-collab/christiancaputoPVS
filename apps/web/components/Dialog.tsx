@@ -2,6 +2,7 @@
 
 import { P } from '@pvs/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { closeOpenTooltip } from './RoleTag';
 import { Icon } from './ui';
 
 /** G4.4 modal dialog: focus to the title on open and trapped (native showModal), Esc and close
@@ -24,6 +25,7 @@ export function Dialog({
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
+      closeOpenTooltip(); // LAYOUT-014 §4.5: a tooltip never shows over a dialog
       d.showModal();
       titleRef.current?.focus();
     } else if (!open && d.open) d.close();

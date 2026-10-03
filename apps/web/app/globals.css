@@ -1128,3 +1128,353 @@ table.data.rows-clinics .badge {
 .pre-line {
   white-space: pre-line;
 }
+
+/* S5 Users and roles list, LAYOUT-014 rev 2 (role tags, tooltip, search, filters, sort,
+   Deactivated section, compact Filters and sort sheet). */
+.users-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.users-filter-bar .search-field {
+  width: 20rem; /* 320 px (LAYOUT-014 §4.11) */
+}
+.users-filter-desktop {
+  display: flex;
+  gap: var(--space-6);
+  align-items: flex-end;
+}
+.users-filter-desktop .filter-select {
+  width: 16.25rem; /* 260 px (LAYOUT-014 §2) */
+}
+.users-filter-compact {
+  display: none;
+}
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-wrap > .icon {
+  position: absolute;
+  left: var(--space-3);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.search-wrap .input {
+  padding-left: calc(var(--space-3) + var(--layout-icon-button) + var(--space-2));
+  padding-right: var(--layout-target);
+}
+.search-wrap .input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.search-clear {
+  position: absolute;
+  right: 0;
+  color: var(--color-text-muted);
+}
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.filter-pill {
+  padding: 0 var(--space-4);
+}
+.users-count {
+  margin: 0;
+}
+
+/* Sortable headers, S5 only: 44 px header row; the button is the label plus 12 px each side. */
+table.data.users thead th {
+  height: var(--layout-target);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+table.data.users th[aria-sort],
+table.data.users th.sortable {
+  padding-left: var(--space-1);
+}
+button.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px; /* LAYOUT-014 §4.11: icon 6 px after the label */
+  min-height: var(--layout-target);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-neutral-700);
+  text-align: left;
+  cursor: pointer;
+}
+button.sort:hover .sort-label {
+  text-decoration: underline;
+}
+table.data.users tr.empty-row td {
+  height: auto;
+  padding: 0;
+}
+.no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+.no-results > .icon {
+  color: var(--color-text-muted);
+}
+.no-results-line {
+  margin: 0;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+}
+
+/* Role tag (LAYOUT-014 §4.2): 28 px, radius-sm, white with the control border. Not a button. */
+.role-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 28px; /* LAYOUT-014 §4.2 (LAYOUT-009 wireframes) */
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-base);
+  color: var(--color-text-default);
+  font-size: var(--font-small-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+  vertical-align: middle;
+}
+.role-tag.has-icon {
+  padding-left: 6px; /* LAYOUT-014 §4.2: 6 px on the icon side */
+}
+/* The 44 px target: 8 px of invisible hit area above and below the 28 px tag (§4.7). */
+.role-tag.interactive::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+.role-tag.interactive:active,
+.role-tag.interactive[data-open='tap'] {
+  background: var(--color-surface-subtle);
+}
+.role-tag:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.role-tag-anchor {
+  display: inline-block;
+}
+
+/* Tooltip (BRAND PVS-014 "Tooltip"). Placed by RoleTag; no motion. */
+.tooltip {
+  position: fixed;
+  z-index: 15; /* above the table and cards, below the app bar, dialogs and sheets */
+  display: block;
+  width: max-content;
+  max-width: min(var(--size-tooltip-max), 100vw - 2rem);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-tooltip);
+  color: var(--color-text-tooltip);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  font-size: var(--font-small-size);
+  font-weight: 400;
+  line-height: 1.43; /* 14 / 20 */
+  white-space: normal;
+  text-align: left;
+}
+.tooltip[hidden] {
+  display: none;
+}
+.tooltip::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - 6px);
+  border: 6px solid transparent; /* 12 x 6 arrow */
+}
+.tooltip[data-placement='above']::after {
+  top: 100%;
+  border-top-color: var(--color-surface-tooltip);
+  border-bottom-width: 0;
+}
+.tooltip[data-placement='below']::after {
+  bottom: 100%;
+  border-bottom-color: var(--color-surface-tooltip);
+  border-top-width: 0;
+}
+@media print {
+  .tooltip {
+    display: none !important;
+  }
+}
+
+/* Deactivated accounts disclosure (LAYOUT-014 §4.10). */
+.deactivated-section {
+  margin-top: calc(var(--space-6) - var(--space-8)); /* space-6 below the table */
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-decorative);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.deactivated-section h2 {
+  margin: 0;
+}
+.disclosure {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--layout-target-phone-primary);
+  padding: var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-default);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .disclosure:hover {
+    background: var(--color-brand-teal-50);
+  }
+}
+.deactivated-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.deactivated-content[hidden] {
+  display: none;
+}
+
+/* Compact cards (LAYOUT-014 §2 phone order) */
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.account-card-name {
+  margin: 0;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+}
+.account-card-list {
+  display: grid;
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  font-size: var(--font-small-size);
+}
+.account-card-list dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-caption-size);
+}
+.account-card-list dd {
+  margin: 0;
+  min-width: 0;
+  min-height: 28px; /* the role tag's height, so every line is level */
+  display: flex;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+/* Bottom sheet (G4.4) for the compact web layout; motion: BRAND PVS-014. */
+dialog.sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 90vh;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-3);
+  background: var(--color-surface-base);
+  color: var(--color-text-default);
+  padding: var(--space-6);
+  animation: sheet-in var(--duration-sheet-enter) var(--easing-sheet-enter);
+}
+dialog.sheet.closing {
+  animation: sheet-out var(--duration-sheet-exit) var(--easing-sheet-exit) forwards;
+}
+dialog.sheet.closing::backdrop {
+  animation: scrim-out 100ms ease-in forwards;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes scrim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.radio-stack {
+  display: flex;
+  flex-direction: column;
+}
+.sheet-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sheet-actions .btn-primary {
+  width: 100%;
+  min-height: var(--layout-target-phone-primary);
+}
+
+@media (max-width: 47.99rem) {
+  .users-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+  .users-filter-bar .search-field {
+    width: 100%;
+  }
+  .users-filter-desktop {
+    display: none;
+  }
+  .users-filter-compact {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet,
+  dialog.sheet.closing,
+  dialog.sheet.closing::backdrop {
+    animation: none !important;
+  }
+}
+/* The bracketed placeholders are longer than the final labels; let card badges wrap so they fit. */
+.account-card-list .badge {
+  white-space: normal;
+}

@@ -62,6 +62,8 @@
   --color-surface-base: #FFFFFF;
   --color-surface-subtle: #ECF1F3;
   --color-surface-inverse: #002E37;
+  --color-surface-tooltip: #002E37;
+  --color-text-tooltip: #FFFFFF;
   --color-border-control: #667174;
   --color-border-decorative: #C4CCCE;
   --color-focus-ring: #03616C;
@@ -101,6 +103,12 @@
   --shadow-3: 0 4px 8px rgba(0,46,55,0.06), 0 12px 32px rgba(0,46,55,0.14);
   --opacity-paw-watermark: 0.12;
   --opacity-scrim: 0.52;
+  --size-tooltip-max: 17.5rem;
+  --delay-tooltip: 300ms;
+  --duration-sheet-enter: 250ms;
+  --duration-sheet-exit: 200ms;
+  --easing-sheet-enter: cubic-bezier(0, 0, 0.58, 1);
+  --easing-sheet-exit: cubic-bezier(0.42, 0, 1, 1);
   --layout-breakpoint-compact: 768px;
   --layout-breakpoint-two-column: 960px;
   --layout-breakpoint-wide: 1280px;
