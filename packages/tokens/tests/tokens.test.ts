@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCss } from '../scripts/css.ts';
-import { color, opacity, radius, scrimNative } from '../tokens.ts';
+import { color, delay, duration, easing, opacity, radius, scrimNative, size } from '../tokens.ts';
 
 describe('tokens', () => {
   it('apps/web/app/tokens.css is in sync with tokens.ts', () => {
@@ -29,5 +29,20 @@ describe('tokens', () => {
     expect(color.scrim).toBe(`rgba(${r}, ${g}, ${b}, ${opacity.scrim})`);
     expect(scrimNative.slice(0, 7)).toBe(hex);
     expect(Math.round(opacity.scrim * 255)).toBe(parseInt(scrimNative.slice(7), 16));
+  });
+  it('has the PVS-014 tooltip and sheet-motion tokens exactly as BRAND gives them', () => {
+    expect(color['surface-tooltip']).toBe(color['surface-inverse']);
+    expect(color['text-tooltip']).toBe(color['text-inverse']);
+    expect(size.tooltipMax).toBe(17.5);
+    expect(delay.tooltip).toBe(300);
+    expect(duration.sheetEnter).toBe(250);
+    expect(duration.sheetExit).toBe(200);
+    expect(easing.sheetEnter).toEqual([0, 0, 0.58, 1]);
+    expect(easing.sheetExit).toEqual([0.42, 0, 1, 1]);
+    const css = buildCss();
+    expect(css).toContain('--duration-sheet-enter: 250ms;');
+    expect(css).toContain('--easing-sheet-exit: cubic-bezier(0.42, 0, 1, 1);');
+    expect(css).toContain('--size-tooltip-max: 17.5rem;');
+    expect(css).toContain('--delay-tooltip: 300ms;');
   });
 });

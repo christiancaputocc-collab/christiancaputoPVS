@@ -1,5 +1,8 @@
 import {
   color,
+  delay,
+  duration,
+  easing,
   font,
   fontFamily,
   gradient,
@@ -8,6 +11,7 @@ import {
   opacity,
   radius,
   shadow,
+  size,
   space,
 } from '../tokens.ts';
 
@@ -26,6 +30,12 @@ export function buildCss(): string {
   for (const [k, v] of Object.entries(shadow)) root.push(`  --shadow-${k}: ${v};`);
   for (const [k, v] of Object.entries(opacity))
     root.push(`  --opacity-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}: ${v};`);
+  const kebab = (k: string) => k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+  for (const [k, v] of Object.entries(size)) root.push(`  --size-${kebab(k)}: ${v}rem;`);
+  for (const [k, v] of Object.entries(delay)) root.push(`  --delay-${kebab(k)}: ${v}ms;`);
+  for (const [k, v] of Object.entries(duration)) root.push(`  --duration-${kebab(k)}: ${v}ms;`);
+  for (const [k, v] of Object.entries(easing))
+    root.push(`  --easing-${kebab(k)}: cubic-bezier(${v.join(', ')});`);
   for (const [k, v] of Object.entries(layout)) {
     const name = k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
     root.push(`  --layout-${name}: ${k.endsWith('Ms') ? `${v}ms` : `${v}px`};`);

@@ -2,8 +2,8 @@
  * PVS design tokens. The single source for colour, type, spacing, radius, elevation and the
  * layout values of the foundation slice.
  *
- * Values: canon BRAND.md (approved 2026-10-02; PVS-012 scrim and destructive-button tokens added
- * 2026-10-03) for palette, aliases, gradients, type, spacing, radius and shadows;
+ * Values: canon BRAND.md (approved 2026-10-02; PVS-012 scrim and destructive-button tokens and
+ * PVS-014 tooltip and sheet-motion tokens added 2026-10-03) for palette, aliases, gradients, type, spacing, radius and shadows;
  * proposals/LAYOUT-009-foundation.md (rev 3, approved 2026-10-02) for the layout measures in
  * `layout`. Nothing here is invented.
  *
@@ -81,6 +81,9 @@ export const color = {
   'surface-base': '#FFFFFF',
   'surface-subtle': '#ECF1F3',
   'surface-inverse': '#002E37',
+  // BRAND PVS-014 semantic aliases for tooltips (rows 47, 103-104)
+  'surface-tooltip': '#002E37', // = surface-inverse (brand-teal-900)
+  'text-tooltip': '#FFFFFF', // = text-inverse (neutral-0)
   'border-control': '#667174',
   'border-decorative': '#C4CCCE',
   'focus-ring': '#03616C',
@@ -287,6 +290,28 @@ export const opacity = {
  */
 export const scrimNative = '#002E3785';
 
+/** BRAND PVS-014 "Tooltip and sheet motion tokens": sizes in rem. */
+export const size = {
+  tooltipMax: 17.5, // 280 px; on narrow screens min(17.5rem, 100vw - 2rem)
+} as const;
+
+/** BRAND PVS-014: ms. `delay-tooltip` is the pointer-hover delay before a tooltip shows. */
+export const delay = {
+  tooltip: 300,
+} as const;
+
+/** BRAND PVS-014 bottom-sheet motion (E2): ms. The scrim keeps its own 150 / 100 ms (PVS-012). */
+export const duration = {
+  sheetEnter: 250,
+  sheetExit: 200,
+} as const;
+
+/** BRAND PVS-014 cubic-bezier control points; Expo uses `Easing.bezier(...points)`. */
+export const easing = {
+  sheetEnter: [0, 0, 0.58, 1], // ease-out
+  sheetExit: [0.42, 0, 1, 1], // ease-in
+} as const;
+
 export const tokens = {
   color,
   gradient,
@@ -300,6 +325,10 @@ export const tokens = {
   layout,
   opacity,
   scrimNative,
+  size,
+  delay,
+  duration,
+  easing,
 } as const;
 
 export default tokens;

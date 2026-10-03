@@ -1,16 +1,27 @@
 'use client';
 
 import {
+  accountListView,
+  activeFilterCount,
   addableRoles,
+  DEFAULT_ACCOUNT_SORT,
   formatDateTimeInZone,
   hasCountPermissionToggle,
+  isAdminRole,
+  nextSort,
   OUTGOING_IM_ROLES,
   P,
   ROLE_LABELS,
+  ROLES,
+  sortColumn,
   temporaryPasswordValidUntil,
+  type AccessFilter,
+  type AccountSort,
+  ACCOUNT_SORTS,
   type Role,
 } from '@pvs/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { CancelButton, Dialog } from '@/components/Dialog';
 import {
   ErrorSummary,
@@ -22,6 +33,8 @@ import {
   useFormAction,
   YesNoField,
 } from '@/components/forms';
+import { RoleTag } from '@/components/RoleTag';
+import { Sheet } from '@/components/Sheet';
 import { Badge, Banner, EmptyPanel, Icon } from '@/components/ui';
 import {
   accountStatus,
@@ -55,15 +68,298 @@ type Open =
 
 const roleOptions = (roles: Role[]) => roles.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
-function vetCell(a: AccountRow) {
-  if (a.role === 'owner' || a.role === 'inventory_manager') return a.is_vet ? P.yes : P.no;
-  if (a.role === 'veterinarian') return P.yes;
-  return P.dash;
-}
 function countCell(a: AccountRow) {
   if (a.role === 'owner' || a.role === 'inventory_manager') return P.alwaysOn;
   if (hasCountPermissionToggle(a.role)) return a.count_permission ? P.on : P.off;
   return P.dash;
+}
+
+/** LAYOUT-014 §4.11: search applies after a 300 ms pause in typing. */
+const SEARCH_PAUSE_MS = 300;
+
+function StatusBadge({ a }: { a: AccountRow }) {
+  return a.status === 'active' ? (
+    <Badge kind="badge-success" icon="circle-check">
+      {P.active}
+    </Badge>
+  ) : (
+    <Badge kind="badge-neutral" icon="x">
+      {P.deactivated}
+    </Badge>
+  );
+}
+
+interface RowProps {
+  tooltip: boolean;
+  canManage: (a: AccountRow) => boolean;
+  onManage: (a: AccountRow) => void;
+}
+
+function ManageCell({ a, canManage, onManage }: { a: AccountRow } & Omit<RowProps, 'tooltip'>) {
+  return canManage(a) ? (
+    <button
+      type="button"
+      className="btn btn-secondary"
+      onClick={() => onManage(a)}
+      aria-label={`${P.manage}: ${a.name}`}
+    >
+      {P.manage}
+    </button>
+  ) : (
+    <span className="font-caption muted">{P.managedByOwner}</span>
+  );
+}
+
+/** Name and Role headers (LAYOUT-014 §4.11): a button in the th; only the sorted one has aria-sort. */
+function SortHeader({
+  column,
+  label,
+  sort,
+  onSort,
+}: {
+  column: 'name' | 'role';
+  label: string;
+  sort: AccountSort;
+  onSort?: (s: AccountSort) => void;
+}) {
+  if (!onSort) return <th scope="col">{label}</th>;
+  const s = sortColumn(sort);
+  const sorted = s.column === column;
+  return (
+    <th
+      scope="col"
+      className="sortable"
+      aria-sort={sorted ? (s.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+    >
+      <button type="button" className="sort" onClick={() => onSort(nextSort(sort, column))}>
+        <span className="sort-label">{label}</span>
+        <Icon
+          name={sorted ? (s.dir === 'asc' ? 'arrow-up' : 'arrow-down') : 'chevrons-up-down'}
+          size={16}
+        />
+      </button>
+    </th>
+  );
+}
+
+/** Desktop table (G4.3). No Veterinarian column, for any viewer (LAYOUT-014 §4.12). */
+function AccountsTable({
+  rows,
+  caption,
+  sort,
+  onSort,
+  empty,
+  ...rp
+}: RowProps & {
+  rows: AccountRow[];
+  caption: string;
+  sort: AccountSort;
+  onSort?: (s: AccountSort) => void;
+  empty?: ReactNode;
+}) {
+  return (
+    <div className="table-container responsive">
+      <table className="data users">
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            <SortHeader column="name" label={P.col.name} sort={sort} onSort={onSort} />
+            <th scope="col">{P.col.loginEmail}</th>
+            <SortHeader column="role" label={P.col.role} sort={sort} onSort={onSort} />
+            <th scope="col">{P.col.countPermission}</th>
+            <th scope="col">{P.col.status}</th>
+            <th scope="col">{P.col.actions}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {empty ? (
+            <tr className="empty-row">
+              <td colSpan={6}>{empty}</td>
+            </tr>
+          ) : (
+            rows.map((a) => (
+              <tr key={a.id}>
+                <th scope="row">{a.name}</th>
+                <td>{a.email}</td>
+                <td>
+                  <RoleTag role={a.role} tooltip={rp.tooltip} />
+                </td>
+                <td>{countCell(a)}</td>
+                <td>
+                  <StatusBadge a={a} />
+                </td>
+                <td>
+                  <ManageCell a={a} canManage={rp.canManage} onManage={rp.onManage} />
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Compact cards (LAYOUT-014 §2 phone order). No Veterinarian line. The card isn't a target. */
+function AccountCards({
+  rows,
+  empty,
+  ...rp
+}: RowProps & { rows: AccountRow[]; empty?: ReactNode }) {
+  if (empty)
+    return (
+      <div className="card-list">
+        <div className="card">{empty}</div>
+      </div>
+    );
+  return (
+    <ul className="card-list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      {rows.map((a) => (
+        <li key={a.id} className="card account-card">
+          <p className="account-card-name">{a.name}</p>
+          <dl className="account-card-list">
+            <dt>{P.col.loginEmail}</dt>
+            <dd>{a.email}</dd>
+            <dt>{P.col.role}</dt>
+            <dd>
+              <RoleTag role={a.role} tooltip={rp.tooltip} />
+            </dd>
+            <dt>{P.col.countPermission}</dt>
+            <dd>{countCell(a)}</dd>
+            <dt>{P.col.status}</dt>
+            <dd>
+              <StatusBadge a={a} />
+            </dd>
+          </dl>
+          <div>
+            <ManageCell a={a} canManage={rp.canManage} onManage={rp.onManage} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Filtered to zero" panel (LAYOUT-014 §4.11 "No results"), inside the table body or a card. */
+function NoResults({ line, onClear }: { line: string; onClear: () => void }) {
+  return (
+    <div className="no-results">
+      <Icon name="search" size={28} />
+      <p className="no-results-line">{line}</p>
+      <button type="button" className="btn btn-tertiary" onClick={onClear}>
+        {P.clearSearchAndFilters}
+      </button>
+    </div>
+  );
+}
+
+function FilterSelect({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="field filter-select">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const roleFilterOptions = [
+  { value: '', label: P.allRoles },
+  ...ROLES.map((r) => ({ value: r, label: P.roleFilterOption[r] })),
+];
+const accessFilterOptions = [
+  { value: '', label: P.accessOption.all },
+  { value: 'with', label: P.accessOption.with },
+  { value: 'without', label: P.accessOption.without },
+];
+
+/** The compact "Filters and sort" sheet body: drafts until Apply (LAYOUT-014 §4.11, G4.4). */
+function FiltersSheetBody({
+  sort,
+  role,
+  access,
+  onApply,
+}: {
+  sort: AccountSort;
+  role: Role | null;
+  access: AccessFilter | null;
+  onApply: (v: { sort: AccountSort; role: Role | null; access: AccessFilter | null }) => void;
+}) {
+  const [dSort, setDSort] = useState(sort);
+  const [dRole, setDRole] = useState(role);
+  const [dAccess, setDAccess] = useState(access);
+  const name = useId();
+  return (
+    <div className="form-stack sheet-body">
+      <fieldset className="field">
+        <legend>{P.sortBy}</legend>
+        <div className="radio-stack">
+          {ACCOUNT_SORTS.map((s) => (
+            <label key={s} className="radio">
+              <input
+                type="radio"
+                name={name}
+                value={s}
+                checked={dSort === s}
+                onChange={() => setDSort(s)}
+              />
+              {P.sortOption[s]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <FilterSelect
+        id="sheet-role"
+        label={P.role}
+        value={dRole ?? ''}
+        onChange={(v) => setDRole((v || null) as Role | null)}
+        options={roleFilterOptions}
+      />
+      <FilterSelect
+        id="sheet-access"
+        label={P.controlledDrugAccess}
+        value={dAccess ?? ''}
+        onChange={(v) => setDAccess((v || null) as AccessFilter | null)}
+        options={accessFilterOptions}
+      />
+      <div className="sheet-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => onApply({ sort: dSort, role: dRole, access: dAccess })}
+        >
+          {P.apply}
+        </button>
+        <button
+          type="button"
+          className="btn btn-tertiary"
+          onClick={() => {
+            setDRole(null);
+            setDAccess(null);
+          }}
+        >
+          {P.clearFilters}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function UsersClient({
@@ -87,6 +383,9 @@ export function UsersClient({
   const [success, setSuccess] = useState<string | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const isOwner = viewerRole === 'owner';
+  // Search, filters, sort and the tooltip are for the Owner and IM only (LAYOUT-014 §4.5,
+  // §4.11). The page already refuses everyone else (NotAvailable); this keeps the component honest.
+  const admin = isAdminRole(viewerRole);
   const im = accounts.find((a) => a.role === 'inventory_manager');
   const byId = (id: string) => accounts.find((a) => a.id === id);
   const canManage = (a: AccountRow) =>
@@ -100,6 +399,82 @@ export function UsersClient({
     if (success) bannerRef.current?.querySelector<HTMLElement>('[role=status]')?.focus();
   }, [success]);
 
+  // List state. All of it resets when leaving the screen (A9): it lives in this component.
+  const [query, setQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [role, setRole] = useState<Role | null>(null);
+  const [access, setAccess] = useState<AccessFilter | null>(null);
+  const [sort, setSort] = useState<AccountSort>(DEFAULT_ACCOUNT_SORT);
+  const [lastChange, setLastChange] = useState<'filter' | 'sort' | null>(null);
+  const [deactOpen, setDeactOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetKey, setSheetKey] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const accessPillRef = useRef<HTMLButtonElement>(null);
+  const clearAllRef = useRef<HTMLButtonElement>(null);
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  const deactId = useId();
+
+  useEffect(() => {
+    if (query === appliedQuery) return;
+    const t = window.setTimeout(() => {
+      setAppliedQuery(query);
+      setLastChange('filter');
+    }, SEARCH_PAUSE_MS);
+    return () => window.clearTimeout(t);
+  }, [query, appliedQuery]);
+
+  const filters = { query: admin ? appliedQuery : '', role, access };
+  const view = accountListView(accounts, filters, sort);
+  const { activeTotal: n, deactivatedTotal: dn } = view;
+  const m = view.active.length;
+  const dm = view.deactivated.length;
+
+  const clearSearch = () => {
+    setQuery('');
+    setAppliedQuery('');
+    setLastChange('filter');
+  };
+  const clearAll = () => {
+    setQuery('');
+    setAppliedQuery('');
+    setRole(null);
+    setAccess(null);
+    setLastChange('filter');
+    searchRef.current?.focus();
+  };
+  const changeSort = (s: AccountSort) => {
+    setSort(s);
+    setLastChange('sort');
+  };
+  const removeRole = () => {
+    flushSync(() => {
+      setRole(null);
+      setLastChange('filter');
+    });
+    (accessPillRef.current ?? searchRef.current)?.focus();
+  };
+  const removeAccess = () => {
+    flushSync(() => {
+      setAccess(null);
+      setLastChange('filter');
+    });
+    // The last pill: Clear all goes with the pill row, so focus goes to search, as Clear all does.
+    (clearAllRef.current?.isConnected ? clearAllRef.current : searchRef.current)?.focus();
+  };
+
+  const rowProps: RowProps = {
+    tooltip: admin,
+    canManage,
+    onManage: (a) => setOpen({ kind: 'manage', id: a.id }),
+  };
+  const filterCount = activeFilterCount(filters);
+  const showControls = admin && !onlyOwner;
+
+  const noActive = view.narrowed && m === 0;
+  const noActiveLine = dm > 0 ? P.noActiveMatchButDeactivated(dm) : P.noActiveMatch;
+  const noResults = noActive ? <NoResults line={noActiveLine} onClear={clearAll} /> : undefined;
+
   const target = open && 'id' in open ? byId(open.id) : undefined;
 
   return (
@@ -112,85 +487,173 @@ export function UsersClient({
         </button>
       </div>
       <div ref={bannerRef}>{success ? <Banner kind="success" title={success} focus /> : null}</div>
-      <div className="table-container responsive">
-        <table className="data">
-          <thead>
-            <tr>
-              <th scope="col">{P.col.name}</th>
-              <th scope="col">{P.col.loginEmail}</th>
-              <th scope="col">{P.col.role}</th>
-              <th scope="col">{P.col.veterinarian}</th>
-              <th scope="col">{P.col.countPermission}</th>
-              <th scope="col">{P.col.status}</th>
-              <th scope="col">{P.col.actions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {accounts.map((a) => (
-              <tr key={a.id}>
-                <th scope="row">{a.name}</th>
-                <td>{a.email}</td>
-                <td>
-                  <Badge kind="badge-role">{ROLE_LABELS[a.role]}</Badge>
-                </td>
-                <td>{vetCell(a)}</td>
-                <td>{countCell(a)}</td>
-                <td>
-                  {a.status === 'active' ? (
-                    <Badge kind="badge-success" icon="circle-check">
-                      {P.active}
-                    </Badge>
-                  ) : (
-                    <Badge kind="badge-neutral" icon="x">
-                      {P.deactivated}
-                    </Badge>
-                  )}
-                </td>
-                <td>
-                  {canManage(a) ? (
+      <div className="users-list">
+        {showControls ? (
+          <>
+            <div className="filter-bar users-filter-bar">
+              <div className="field search-field">
+                <label htmlFor="users-search">{P.searchByName}</label>
+                <div className="search-wrap">
+                  <Icon name="search" />
+                  <input
+                    ref={searchRef}
+                    id="users-search"
+                    type="search"
+                    className="input"
+                    placeholder={P.searchPlaceholder}
+                    autoComplete="off"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && query) {
+                        e.preventDefault();
+                        clearSearch();
+                      }
+                    }}
+                  />
+                  {query ? (
                     <button
                       type="button"
-                      className="btn btn-secondary"
-                      onClick={() => setOpen({ kind: 'manage', id: a.id })}
-                      aria-label={`${P.manage}: ${a.name}`}
+                      className="icon-button search-clear"
+                      aria-label={P.clearSearch}
+                      onClick={() => {
+                        clearSearch();
+                        searchRef.current?.focus();
+                      }}
                     >
-                      {P.manage}
+                      <Icon name="x" />
                     </button>
-                  ) : (
-                    <span className="font-caption muted">{P.managedByOwner}</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ul className="card-list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {accounts.map((a) => (
-          <li key={a.id} className="card font-small">
-            <p className="font-small-600">{a.name}</p>
-            <p className="muted">{a.email}</p>
-            <div className="badge-row">
-              <Badge kind="badge-role">{ROLE_LABELS[a.role]}</Badge>
+                  ) : null}
+                </div>
+              </div>
+              <div className="users-filter-desktop">
+                <FilterSelect
+                  id="users-role"
+                  label={P.role}
+                  value={role ?? ''}
+                  onChange={(v) => {
+                    setRole((v || null) as Role | null);
+                    setLastChange('filter');
+                  }}
+                  options={roleFilterOptions}
+                />
+                <FilterSelect
+                  id="users-access"
+                  label={P.controlledDrugAccess}
+                  value={access ?? ''}
+                  onChange={(v) => {
+                    setAccess((v || null) as AccessFilter | null);
+                    setLastChange('filter');
+                  }}
+                  options={accessFilterOptions}
+                />
+              </div>
+              <div className="users-filter-compact">
+                <button
+                  ref={filtersButtonRef}
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setSheetKey((k) => k + 1);
+                    setSheetOpen(true);
+                  }}
+                >
+                  <Icon name="funnel" />
+                  {P.filtersAndSort}
+                  {filterCount > 0 ? ` (${filterCount})` : ''}
+                </button>
+              </div>
             </div>
-            <p>
-              {P.col.veterinarian}: {vetCell(a)} · {P.col.countPermission}: {countCell(a)}
-            </p>
-            {canManage(a) ? (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setOpen({ kind: 'manage', id: a.id })}
-                aria-label={`${P.manage}: ${a.name}`}
-              >
-                {P.manage}
-              </button>
+            {role || access ? (
+              <div className="filter-pills">
+                {role ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary filter-pill"
+                    aria-label={P.removeRolePill(role)}
+                    onClick={removeRole}
+                  >
+                    {P.rolePill(role)}
+                    <Icon name="x" size={16} />
+                  </button>
+                ) : null}
+                {access ? (
+                  <button
+                    ref={accessPillRef}
+                    type="button"
+                    className="btn btn-secondary filter-pill"
+                    aria-label={P.removeAccessPill(access === 'with')}
+                    onClick={removeAccess}
+                  >
+                    {P.accessPill(access === 'with')}
+                    <Icon name="x" size={16} />
+                  </button>
+                ) : null}
+                <button
+                  ref={clearAllRef}
+                  type="button"
+                  className="btn btn-tertiary"
+                  onClick={clearAll}
+                >
+                  {P.clearAll}
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        <p role="status" className="font-small muted users-count">
+          {view.narrowed ? P.activeAccountsOf(m, n) : P.activeAccounts(n)}
+          {view.narrowed && dn > 0 && lastChange ? (
+            <span className="visually-hidden">. {P.deactivatedMatch(dm, dn)}</span>
+          ) : null}
+          {lastChange === 'sort' ? (
+            <span className="visually-hidden">. {P.sortedBy[sort]}</span>
+          ) : null}
+        </p>
+        <AccountsTable
+          rows={view.active}
+          caption={P.activeCaption}
+          sort={sort}
+          onSort={admin ? changeSort : undefined}
+          empty={noResults}
+          {...rowProps}
+        />
+        <AccountCards rows={view.active} empty={noResults} {...rowProps} />
+      </div>
+      {dn > 0 ? (
+        <section className="deactivated-section">
+          <h2>
+            <button
+              type="button"
+              className="disclosure"
+              aria-expanded={deactOpen}
+              aria-controls={deactId}
+              onClick={() => setDeactOpen((o) => !o)}
+            >
+              <Icon name={deactOpen ? 'chevron-down' : 'chevron-right'} />
+              <span className="font-h4">
+                {view.narrowed ? P.deactivatedSectionOf(dm, dn) : P.deactivatedSection(dn)}
+              </span>
+            </button>
+          </h2>
+          <div id={deactId} className="deactivated-content" hidden={!deactOpen}>
+            {dm === 0 ? (
+              <p className="font-small muted">{P.noDeactivatedMatch}</p>
             ) : (
-              <span className="font-caption muted">{P.managedByOwner}</span>
+              <>
+                <AccountsTable
+                  rows={view.deactivated}
+                  caption={P.deactivatedCaption}
+                  sort={sort}
+                  onSort={admin ? changeSort : undefined}
+                  {...rowProps}
+                />
+                <AccountCards rows={view.deactivated} {...rowProps} />
+              </>
             )}
-          </li>
-        ))}
-      </ul>
+          </div>
+        </section>
+      ) : null}
       {onlyOwner ? (
         <EmptyPanel
           image="/brand/empty-state-users.svg"
@@ -207,6 +670,24 @@ export function UsersClient({
         </EmptyPanel>
       ) : null}
       {children}
+
+      {showControls ? (
+        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={P.filtersAndSort}>
+          <FiltersSheetBody
+            key={sheetKey}
+            sort={sort}
+            role={role}
+            access={access}
+            onApply={(v) => {
+              setSort(v.sort);
+              setRole(v.role);
+              setAccess(v.access);
+              setLastChange(v.sort !== sort ? 'sort' : 'filter');
+              setSheetOpen(false);
+            }}
+          />
+        </Sheet>
+      ) : null}
 
       <Dialog open={open?.kind === 'add'} onClose={() => setOpen(null)} title={P.addAccount}>
         {open?.kind === 'add' ? (
