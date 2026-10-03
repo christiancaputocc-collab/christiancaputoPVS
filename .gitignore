@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Secrets and local environment (never commit)
+.env
+.env.*
+!.env.example
+
+# Build output
+.next/
+out/
+dist/
+web-build/
+build/
+.expo/
+.expo-shared/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+
+# Expo / native generated
+ios/
+android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Supabase local temp folders
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+
+# Logs
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+*.log
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.idea/
+.vscode/*
+!.vscode/extensions.json

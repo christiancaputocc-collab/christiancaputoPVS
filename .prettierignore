@@ -1,0 +1,12 @@
+node_modules
+.next
+.expo
+dist
+web-build
+.turbo
+pnpm-lock.yaml
+supabase/.temp
+apps/mobile/assets
+apps/web/public
+*.sql
+apps/web/app/tokens.css

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+  <!-- PROPOSAL, PVS-006 revision 3. Decorative paw accent: upright, single flat colour, no bars, no orange toe,
+       so it can never be mistaken for the logo mark. 24 x 24 grid like Lucide. Set the colour with CSS `color`. -->
+  <g fill="currentColor" color="#03616C">
+    <ellipse cx="4.7" cy="10.4" rx="2.1" ry="2.7" transform="rotate(-22 4.7 10.4)"/>
+    <ellipse cx="9.1" cy="5.7" rx="2.3" ry="3.0" transform="rotate(-8 9.1 5.7)"/>
+    <ellipse cx="14.9" cy="5.7" rx="2.3" ry="3.0" transform="rotate(8 14.9 5.7)"/>
+    <ellipse cx="19.3" cy="10.4" rx="2.1" ry="2.7" transform="rotate(22 19.3 10.4)"/>
+    <path d="M12 11.4c3.2 0 6.3 3.3 6.3 6.5 0 2.1-1.5 3.3-3.3 3.3-1.3 0-2-.6-3-.6s-1.7.6-3 .6c-1.8 0-3.3-1.2-3.3-3.3 0-3.2 3.1-6.5 6.3-6.5z"/>
+  </g>
+</svg>

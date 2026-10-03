@@ -1,0 +1,178 @@
+import { P, filterInventory, sortInventory, type InventoryRow } from '@pvs/shared';
+import Link from 'next/link';
+import {
+  Banner,
+  BelowReorderTag,
+  EmptyPanel,
+  ExpiryTag,
+  Icon,
+  ProductGroupBadge,
+  ScheduleBadge,
+  ZeroState,
+} from '@/components/ui';
+import { requireShell } from '@/lib/session';
+import { supabaseServer } from '@/lib/supabase/server';
+import { InventoryFilters } from './InventoryFilters';
+
+const PAGE = 50; // A8: page size is the Engineer's call.
+
+export default async function InventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const sp = await searchParams;
+  const { clinic } = await requireShell();
+  const supabase = await supabaseServer();
+  const [rowsRes, locRes] = await Promise.all([
+    supabase.from('inventory_rows').select('*').eq('clinic_id', clinic.id),
+    supabase.from('locations').select('id, name').eq('clinic_id', clinic.id).order('name'),
+  ]);
+  if (rowsRes.error || locRes.error) {
+    return (
+      <>
+        <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
+        <Banner kind="error" title={P.loadFailed}>
+          <Link href="/app/inventory" className="btn btn-secondary">
+            {P.tryAgain}
+          </Link>
+        </Banner>
+      </>
+    );
+  }
+  const all = sortInventory((rowsRes.data ?? []) as InventoryRow[]);
+  const locations = (locRes.data ?? []) as { id: string; name: string }[];
+  const filters = { location: sp.location ?? null, group: sp.group ?? null };
+  const rows = filterInventory(all, filters);
+  const limit = Math.max(PAGE, Number(sp.limit ?? PAGE) || PAGE);
+  const shown = rows.slice(0, limit);
+  const query = new URLSearchParams();
+  if (filters.location) query.set('location', filters.location);
+  if (filters.group) query.set('group', filters.group);
+  const qs = query.toString();
+  const itemHref = (id: string) => `/app/inventory/${id}${qs ? `?${qs}` : ''}`;
+  const more = new URLSearchParams(query);
+  more.set('limit', String(limit + PAGE));
+
+  return (
+    <>
+      {sp.saved === 'password' ? <Banner kind="success" title={P.passwordSavedBanner} /> : null}
+      <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
+      {all.length === 0 ? (
+        <EmptyPanel
+          image="/brand/empty-state-inventory.svg"
+          title={P.noItemsTitle}
+          line={P.noItemsLine}
+        />
+      ) : (
+        <>
+          <InventoryFilters
+            locations={locations}
+            location={filters.location}
+            group={filters.group}
+          />
+          <p role="status" className="font-small">
+            {P.rowCount(rows.length)}
+          </p>
+          {rows.length === 0 ? (
+            <ZeroState icon="search" text={P.noRowsMatch}>
+              <Link href="/app/inventory" className="btn btn-tertiary">
+                {P.clearFilters}
+              </Link>
+            </ZeroState>
+          ) : (
+            <>
+              <div className="table-container responsive">
+                <table className="data">
+                  <caption className="visually-hidden">{P.inventoryCaption(clinic.name)}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{P.col.item}</th>
+                      <th scope="col">{P.col.productGroup}</th>
+                      <th scope="col">{P.col.schedule}</th>
+                      <th scope="col">{P.col.lot}</th>
+                      <th scope="col">{P.col.location}</th>
+                      <th scope="col" className="right">
+                        {P.col.onHand}
+                      </th>
+                      <th scope="col" className="right">
+                        {P.col.reorderPoint}
+                      </th>
+                      <th scope="col">{P.col.status}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((r) => (
+                      <tr key={r.stock_lot_id} className="opens">
+                        <th scope="row">
+                          <Link href={itemHref(r.item_id)}>{r.item_name}</Link>
+                        </th>
+                        <td>
+                          <ProductGroupBadge group={r.product_group} />
+                        </td>
+                        <td>{r.schedule ? P.schedule(r.schedule) : P.dash}</td>
+                        <td>{r.lot_number}</td>
+                        <td>{r.location_name}</td>
+                        <td className="right">{r.on_hand}</td>
+                        <td className="right">{r.reorder_point}</td>
+                        <td>
+                          <span className="tag-stack">
+                            <ExpiryTag tag={r.expiry_tag} />
+                            {r.below_reorder_point ? <BelowReorderTag /> : null}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="card-list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                {shown.map((r) => (
+                  <li key={r.stock_lot_id} className="card">
+                    <Link
+                      href={itemHref(r.item_id)}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontWeight: 600,
+                        color: 'var(--color-text-default)',
+                      }}
+                    >
+                      {r.item_name}
+                      <Icon name="chevron-right" />
+                    </Link>
+                    <div className="badge-row" style={{ marginTop: 'var(--space-2)' }}>
+                      <ProductGroupBadge group={r.product_group} />
+                      {r.schedule ? <ScheduleBadge schedule={r.schedule} /> : null}
+                    </div>
+                    <p className="font-small muted">
+                      {r.lot_number} · {r.location_name}
+                    </p>
+                    <p className="font-small-600 num">
+                      {P.col.onHand} {r.on_hand} · {P.col.reorderPoint} {r.reorder_point}
+                    </p>
+                    <span className="tag-stack">
+                      <ExpiryTag tag={r.expiry_tag} />
+                      {r.below_reorder_point ? <BelowReorderTag /> : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {rows.length > shown.length ? (
+                <div>
+                  <Link
+                    href={`/app/inventory?${more.toString()}`}
+                    className="btn btn-secondary"
+                    scroll={false}
+                  >
+                    {P.showMore}
+                  </Link>
+                </div>
+              ) : null}
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
