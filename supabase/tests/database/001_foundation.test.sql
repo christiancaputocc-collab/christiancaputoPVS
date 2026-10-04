@@ -63,7 +63,7 @@ select is((select count(*) from public.inventory_rows where clinic_id = 'b000000
 select ok((select count(*) from public.clinic_accounts where for_clinic_id = 'a0000000-0000-4000-8000-00000000000a') > 0, 'IM reads the Clinic A account list');
 select is((select count(*) from public.clinic_accounts where for_clinic_id = 'b0000000-0000-4000-8000-00000000000b')::int, 0, 'IM reads no Clinic B accounts');
 select throws_ok($$ select public.add_clinic('X', 'Y', 'AB1234567', 30, 'America/Chicago') $$, '42501', 'pvs:not_allowed', 'IM cannot add a clinic (Owner only, check 16)');
-select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'New IM', 'new-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, null) $$,
+select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'New IM', 'new-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false) $$,
   '42501', 'pvs:not_allowed', 'IM cannot add another IM');
 
 select pg_temp.act_as('owner@pvs.test');
@@ -71,14 +71,17 @@ select ok((select count(*) from public.inventory_rows where clinic_id = 'b000000
 select is((select count(*) from public.clinics where id in ('a0000000-0000-4000-8000-00000000000a', 'b0000000-0000-4000-8000-00000000000b'))::int, 2, 'Owner reads both seeded clinics (A and B)');
 
 -- ------------------------------------------------------------------ roles and IM rules (checks 12, 13)
-select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second IM', 'second-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, null) $$,
-  null, null, 'adding a second IM without an outgoing role is refused (never two IMs)');
-select lives_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second IM', 'second-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false, 'technician') $$,
-  'Owner can replace the IM by naming the outgoing role');
+-- PVS-018 retired the one-step Replace (LAYOUT-017 §4.9 item 12): adding a second IM is refused
+-- with its own reason, and the current IM is never moved by the add. The full PVS-018 rule set is
+-- in 002_pvs018.test.sql.
+select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second IM', 'second-im@clinic-a.pvs.test', 'inventory_manager', 'pvs-temp-password-9', false) $$,
+  '23505', 'pvs:im_exists', 'adding a second IM is refused (never two IMs)');
+select lives_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'Second Tech', 'second-tech@clinic-a.pvs.test', 'technician', 'pvs-temp-password-9') $$,
+  'Owner can add a non-IM account');
 reset role;
-select is((select count(*) from public.accounts where clinic_id = 'a0000000-0000-4000-8000-00000000000a' and role = 'inventory_manager')::int, 1, 'still exactly one IM');
-select is((select role::text from public.accounts where email = 'im@clinic-a.pvs.test'), 'technician', 'the outgoing IM got the chosen role');
-select is((select count(*) from public.audit_log where action = 'account_added' and target_name = 'Second IM')::int, 1, 'the add wrote an account history line');
+select is((select count(*) from public.accounts where clinic_id = 'a0000000-0000-4000-8000-00000000000a' and role = 'inventory_manager' and status = 'active')::int, 1, 'still exactly one active IM');
+select is((select role::text from public.accounts where email = 'im@clinic-a.pvs.test'), 'inventory_manager', 'the current IM was not moved');
+select is((select count(*) from public.audit_log where action = 'account_added' and target_name = 'Second Tech')::int, 1, 'the add wrote an account history line');
 
 -- ------------------------------------------------------------------ password rules (F22, F30)
 select throws_ok($$ select private.check_password('short') $$, '22023', 'pvs:password_too_short', 'under 12 characters is refused');

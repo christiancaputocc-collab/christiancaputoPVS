@@ -1,6 +1,13 @@
 'use server';
 
-import { fieldProblemFor, P, validateClinicFields, type Role } from '@pvs/shared';
+import {
+  fieldProblemFor,
+  NON_IM_ROLES,
+  P,
+  pvsCode,
+  validateClinicFields,
+  type Role,
+} from '@pvs/shared';
 import { revalidatePath } from 'next/cache';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
@@ -55,23 +62,57 @@ export async function setNotification(
   return { ok: !error };
 }
 
+/**
+ * S7 Manage IM (LAYOUT-017 §4.15): Assign (only when the clinic has no active IM) or Remove (a role
+ * change of the current IM, after §4.4's confirmation). No one-step Replace (§4.9 item 12).
+ */
 export async function manageIm(_p: ActionState, f: FormData): Promise<ActionState> {
   await requireShell();
   const clinicId = s(f, 'clinic_id');
-  const mode = s(f, 'mode'); // assign | replace | remove
+  const clinicName = s(f, 'clinic_name');
+  const mode = s(f, 'mode'); // assign | remove
   const newIm = s(f, 'new_im');
-  const outgoing = s(f, 'outgoing_role');
-  const errors: Record<string, string> = {};
-  if (mode !== 'remove' && !newIm) errors.new_im = P.chooseAccount;
-  if (mode !== 'assign' && !outgoing) errors.outgoing_role = P.chooseNewRole;
-  if (Object.keys(errors).length) return { errors, stamp: Date.now() };
+  const outgoing = s(f, 'outgoing_role') as Role;
+  const imName = s(f, 'im_name');
+  if (mode === 'assign' && !newIm)
+    return { errors: { new_im: P.chooseAccount }, stamp: Date.now() };
+  if (mode === 'remove' && !NON_IM_ROLES.includes(outgoing))
+    return { errors: { outgoing_role: P.chooseNewRoleFor(imName) }, stamp: Date.now() };
+  if (mode !== 'assign' && mode !== 'remove') return { banner: P.serverRefusal, stamp: Date.now() };
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc('manage_inventory_manager', {
     p_clinic: clinicId,
-    p_new_im: mode === 'remove' ? null : newIm,
-    p_outgoing_im_role: mode === 'assign' ? null : (outgoing as Role),
+    p_new_im: mode === 'assign' ? newIm : null,
+    p_outgoing_im_role: mode === 'remove' ? outgoing : null,
+    p_expected_im: mode === 'remove' ? orNull(s(f, 'expected_im')) : null,
   });
   revalidatePath('/app', 'layout');
-  if (error) return refusal(error);
-  return { done: true, success: P.saved.imSaved(s(f, 'clinic_name')), stamp: Date.now() };
+  if (error) {
+    const code = pvsCode(error.message);
+    if (code === 'im_exists') {
+      const { data } = await supabase
+        .from('clinic_accounts')
+        .select('name')
+        .eq('for_clinic_id', clinicId)
+        .eq('role', 'inventory_manager')
+        .eq('status', 'active')
+        .maybeSingle();
+      return {
+        banner: P.imExistsRefusal(clinicName, data?.name ?? ''),
+        reload: true,
+        stamp: Date.now(),
+      };
+    }
+    if (code === 'im_changed')
+      return { banner: P.imChangedRefusal(clinicName), reload: true, stamp: Date.now() };
+    return refusal(error);
+  }
+  return {
+    done: true,
+    success:
+      mode === 'remove' ? P.swapSuccess(imName, outgoing, clinicName) : P.saved.imSaved(clinicName),
+    stamp: Date.now(),
+  };
 }
+
+const orNull = (v: string) => (v === '' ? null : v);

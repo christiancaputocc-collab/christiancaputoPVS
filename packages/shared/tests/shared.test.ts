@@ -91,14 +91,14 @@ describe('roles (checks 16, 19, 27, 31, 57)', () => {
       email: 'a@b.test',
       role: 'inventory_manager',
       temporary_password: 'abcdefghijkl',
-      clinicHasIm: false,
       allowedRoles: addableRoles('owner'),
     };
     expect(validateAddAccount(base).is_vet).toBe(P.chooseYesNo);
     expect(validateAddAccount({ ...base, is_vet: 'no' }).is_vet).toBeUndefined();
-    expect(validateAddAccount({ ...base, is_vet: 'yes', clinicHasIm: true }).outgoing_role).toBe(
-      P.chooseNewRole,
-    );
+    // LAYOUT-017 §4.9 item 12: no outgoing-IM role any more; an unavailable IM is just refused.
+    const refused = validateAddAccount({ ...base, is_vet: 'yes', imUnavailable: true });
+    expect(refused.role).toBe(P.chooseARole);
+    expect(refused).not.toHaveProperty('outgoing_role');
   });
 });
 

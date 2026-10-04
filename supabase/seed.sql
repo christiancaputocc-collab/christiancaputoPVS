@@ -5,7 +5,14 @@
 -- One Owner with two clinics:
 --   Clinic A (US Central): one account for each optional role, plus three extra test accounts
 --     (a deactivated vet with history, one on a fresh temporary password, one on an expired one).
---   Clinic B (US Mountain - Arizona): only the Owner, whose veterinarian flag is on.
+--     PVS-018: plus a deactivated former IM (Test Former IM), so Reactivate shows variant (i): another
+--     account is the active IM.
+--   Clinic B (US Mountain - Arizona): the Owner, whose veterinarian flag is on, plus (PVS-018) a Vet,
+--     a T+, a Staff member and a deactivated former IM. Clinic B has NO active IM, so the Owner
+--     covers it (decision 49), IM is an ordinary choice, S7 offers Assign, and reactivating its
+--     former IM shows variant (ii).
+-- Clinics are created 60 (A) and 50 (B) days ago (LAYOUT-016 §4.2.3 rule 3); every seeded history
+-- line is on or after its clinic's first day, so Custom range never hides one.
 -- Expiry dates are set relative to each clinic's own "today" so the tags in LAYOUT-009 G4.8's
 -- worked examples show whenever the seed is loaded.
 --
@@ -15,7 +22,8 @@ do $$
 declare
   pw text := extensions.crypt('pvs-test-password', extensions.gen_salt('bf', 10));
   owner_id uuid; a_im uuid; a_vet uuid; a_tplus uuid; a_tminus uuid; a_staff uuid;
-  a_former uuid; a_newtech uuid; a_expired uuid;
+  a_former uuid; a_newtech uuid; a_expired uuid; a_former_im uuid;
+  b_vet uuid; b_tplus uuid; b_staff uuid; b_former_im uuid;
   clinic_a uuid := 'a0000000-0000-4000-8000-00000000000a';
   clinic_b uuid := 'b0000000-0000-4000-8000-00000000000b';
   today_a date := (now() at time zone 'America/Chicago')::date;
@@ -51,6 +59,7 @@ begin
   a_former := private.create_auth_user('former-vet@clinic-a.pvs.test', pw);
   a_newtech := private.create_auth_user('new-tech@clinic-a.pvs.test', temp1);
   a_expired := private.create_auth_user('expired-temp@clinic-a.pvs.test', temp2);
+  a_former_im := private.create_auth_user('former-im@clinic-a.pvs.test', pw);
 
   insert into public.accounts (id, name, email, role, clinic_id, is_vet, count_permission, status,
                                must_change_password, temp_password_set_at, created_at) values
@@ -61,7 +70,10 @@ begin
     (a_staff, 'Test Staff Member', 'staff@clinic-a.pvs.test', 'staff_member', clinic_a, null, false, 'active', false, null, now() - interval '57 days'),
     (a_former, 'Test Former Vet', 'former-vet@clinic-a.pvs.test', 'veterinarian', clinic_a, true, false, 'deactivated', false, null, now() - interval '56 days'),
     (a_newtech, 'Test New Tech', 'new-tech@clinic-a.pvs.test', 'technician', clinic_a, null, false, 'active', true, now() - interval '1 hour', now() - interval '1 hour'),
-    (a_expired, 'Test Expired Temp', 'expired-temp@clinic-a.pvs.test', 'staff_member', clinic_a, null, false, 'active', true, now() - interval '8 days', now() - interval '8 days');
+    (a_expired, 'Test Expired Temp', 'expired-temp@clinic-a.pvs.test', 'staff_member', clinic_a, null, false, 'active', true, now() - interval '8 days', now() - interval '8 days'),
+    -- PVS-018: Clinic A's first IM, deactivated before Test Inventory Manager was added. It keeps
+    -- its recorded role, but it isn't the clinic's IM (decision 45).
+    (a_former_im, 'Test Former IM', 'former-im@clinic-a.pvs.test', 'inventory_manager', clinic_a, false, false, 'deactivated', false, null, now() - interval '60 days' + interval '2 hours');
   insert into private.account_secrets (account_id, temp_password_hash) values (a_newtech, temp1), (a_expired, temp2);
 
   -- Clinic A locations, items, lots (LAYOUT-009 G4.8 worked examples).
@@ -155,8 +167,35 @@ begin
     (clinic_a, 'account', 'deactivated', a_im, now() - interval '12 days', a_former, 'Test Former Vet', 'status', 'active', 'deactivated', null),
     (clinic_a, 'account', 'account_added', a_im, now() - interval '8 days', a_expired, 'Test Expired Temp', 'role', null, 'staff_member', null),
     (clinic_a, 'account', 'account_added', a_im, now() - interval '1 hour', a_newtech, 'Test New Tech', 'role', null, 'technician', null);
+  -- PVS-018 (Round 4): Clinic A's IM history, with an IM line for each change in who is the IM.
+  insert into public.audit_log (clinic_id, category, action, actor_id, recorded_at, target_account_id, target_name, field, old_value, new_value, reason, cause) values
+    (clinic_a, 'account', 'account_added', owner_id, now() - interval '60 days' + interval '2 hours', a_former_im, 'Test Former IM', 'role', null, 'inventory_manager', null, null),
+    (clinic_a, 'account', 'im_assigned', owner_id, now() - interval '60 days' + interval '2 hours', a_former_im, 'Test Former IM', 'inventory_manager', 'none', 'Test Former IM', null, 'account_added'),
+    (clinic_a, 'account', 'deactivated', owner_id, now() - interval '59 days' - interval '2 hours', a_former_im, 'Test Former IM', 'status', 'active', 'deactivated', null, null),
+    (clinic_a, 'account', 'im_removed', owner_id, now() - interval '59 days' - interval '2 hours', a_former_im, 'Test Former IM', 'inventory_manager', 'Test Former IM', 'none', null, 'deactivated'),
+    (clinic_a, 'account', 'im_assigned', owner_id, now() - interval '59 days', a_im, 'Test Inventory Manager', 'inventory_manager', 'none', 'Test Inventory Manager', null, 'account_added');
 
-  -- Clinic B: only the Owner. Different items, locations and settings.
+  -- Clinic B: different items, locations and settings. PVS-018: a Vet, a T+, a Staff member and a
+  -- deactivated former IM, and NO active IM (the Owner covers it, decision 49).
+  b_vet := private.create_auth_user('vet@clinic-b.pvs.test', pw);
+  b_tplus := private.create_auth_user('tech-plus@clinic-b.pvs.test', pw);
+  b_staff := private.create_auth_user('staff@clinic-b.pvs.test', pw);
+  b_former_im := private.create_auth_user('former-im@clinic-b.pvs.test', pw);
+  insert into public.accounts (id, name, email, role, clinic_id, is_vet, count_permission, status, created_at) values
+    (b_former_im, 'Test B Former IM', 'former-im@clinic-b.pvs.test', 'inventory_manager', clinic_b, true, false, 'deactivated', now() - interval '49 days'),
+    (b_vet, 'Test B Veterinarian', 'vet@clinic-b.pvs.test', 'veterinarian', clinic_b, true, true, 'active', now() - interval '48 days'),
+    (b_tplus, 'Test B Tech Controlled', 'tech-plus@clinic-b.pvs.test', 'technician_controlled', clinic_b, null, false, 'active', now() - interval '48 days'),
+    (b_staff, 'Test B Staff Member', 'staff@clinic-b.pvs.test', 'staff_member', clinic_b, null, false, 'active', now() - interval '47 days');
+  insert into public.audit_log (clinic_id, category, action, actor_id, recorded_at, target_account_id, target_name, field, old_value, new_value, cause) values
+    (clinic_b, 'account', 'account_added', owner_id, now() - interval '49 days', b_former_im, 'Test B Former IM', 'role', null, 'inventory_manager', null),
+    (clinic_b, 'account', 'im_assigned', owner_id, now() - interval '49 days', b_former_im, 'Test B Former IM', 'inventory_manager', 'none', 'Test B Former IM', 'account_added'),
+    (clinic_b, 'account', 'account_added', b_former_im, now() - interval '48 days', b_vet, 'Test B Veterinarian', 'role', null, 'veterinarian', null),
+    (clinic_b, 'account', 'account_added', b_former_im, now() - interval '48 days', b_tplus, 'Test B Tech Controlled', 'role', null, 'technician_controlled', null),
+    (clinic_b, 'account', 'account_added', b_former_im, now() - interval '47 days', b_staff, 'Test B Staff Member', 'role', null, 'staff_member', null),
+    (clinic_b, 'account', 'count_permission_changed', b_former_im, now() - interval '46 days', b_vet, 'Test B Veterinarian', 'count_permission', 'off', 'on', null),
+    (clinic_b, 'account', 'deactivated', owner_id, now() - interval '20 days', b_former_im, 'Test B Former IM', 'status', 'active', 'deactivated', null),
+    (clinic_b, 'account', 'im_removed', owner_id, now() - interval '20 days', b_former_im, 'Test B Former IM', 'inventory_manager', 'Test B Former IM', 'none', 'deactivated');
+
   insert into public.locations (clinic_id, name) values (clinic_b, 'Test B Truck') returning id into b_truck;
   insert into public.locations (clinic_id, name) values (clinic_b, 'Test B Shelf') returning id into b_shelf;
   insert into public.items (clinic_id, name, unit, product_group, schedule, finished_form, units_per_container, reorder_point)

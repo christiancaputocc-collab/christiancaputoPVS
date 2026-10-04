@@ -19,16 +19,26 @@ export function ErrorSummary({
   errors,
   order,
   labels,
+  focusKey,
 }: {
   errors: Errors;
   order: string[];
   labels?: Record<string, string>;
+  /** When given, focus moves to the summary only when this changes (a controlled form re-renders
+   * on every keystroke, and focus must not jump while typing). */
+  focusKey?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const keys = order.filter((k) => errors[k]);
+  const hasKeys = keys.length > 0;
   useEffect(() => {
-    if (keys.length) ref.current?.focus();
+    if (focusKey === undefined && hasKeys) ref.current?.focus();
   });
+  useEffect(() => {
+    if (focusKey !== undefined && hasKeys) ref.current?.focus();
+    // Only a new failed submit moves focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey]);
   if (!keys.length) return null;
   return (
     <div

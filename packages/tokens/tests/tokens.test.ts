@@ -45,4 +45,12 @@ describe('tokens', () => {
     expect(css).toContain('--size-tooltip-max: 17.5rem;');
     expect(css).toContain('--delay-tooltip: 300ms;');
   });
+
+  it('has the PVS-016 date picker size tokens exactly as BRAND gives them', () => {
+    expect(size.calendarDay).toBe(2.75);
+    expect(size.calendarDayMark).toBe(2.5);
+    const css = buildCss();
+    expect(css).toContain('--size-calendar-day: 2.75rem;');
+    expect(css).toContain('--size-calendar-day-mark: 2.5rem;');
+  });
 });
