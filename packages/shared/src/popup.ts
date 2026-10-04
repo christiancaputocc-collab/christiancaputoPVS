@@ -25,9 +25,11 @@ export function dismissAllowed(via: DismissVia, hasInputs: boolean): boolean {
 }
 
 /**
- * Phone sheet drag (B1: "dragging the sheet down follows the same rule"). These are interaction
- * thresholds, not design tokens: a release closes the sheet once it has been pulled down a quarter
- * of its height, or flicked down faster than 0.5 px/ms (React Native's gesture velocity unit).
+ * Phone sheet drag (B1: "dragging the sheet down follows the same rule"; BRAND "Bottom sheet
+ * motion", drag to close, LAYOUT-020). These are interaction thresholds, not design tokens: a
+ * release closes the sheet once it has been pulled down a quarter of its height, or flicked down
+ * faster than 0.5 px/ms (React Native's gesture velocity unit), unless the finger is moving up
+ * faster than 0.5 px/ms.
  */
 export const SHEET_DRAG = {
   /** Vertical movement before the sheet takes the gesture, so taps inside it still work. */
@@ -47,10 +49,19 @@ export interface SheetDrag {
   height: number;
 }
 
-/** Whether the sheet takes a drag at all. An input sheet never does, so it doesn't move. */
-export function sheetDragStarts(g: Pick<SheetDrag, 'dy' | 'dx'>, hasInputs: boolean): boolean {
+/**
+ * Whether the sheet takes a drag at all. An input sheet never does, so it doesn't move. LAYOUT-020
+ * (b): `bodyAtTop` is true when the sheet's body doesn't scroll or is scrolled to offset 0, read
+ * when the gesture starts; otherwise the gesture scrolls the body for its whole length.
+ */
+export function sheetDragStarts(
+  g: Pick<SheetDrag, 'dy' | 'dx'>,
+  hasInputs: boolean,
+  bodyAtTop: boolean,
+): boolean {
   return (
     dismissAllowed('drag', hasInputs) &&
+    bodyAtTop &&
     g.dy > SHEET_DRAG.startPx &&
     Math.abs(g.dy) > Math.abs(g.dx)
   );
@@ -61,8 +72,14 @@ export function sheetDragOffset(dy: number, hasInputs: boolean): number {
   return dismissAllowed('drag', hasInputs) ? Math.max(0, dy) : 0;
 }
 
-/** On release: true closes the sheet (as Cancel), false springs it back into place. */
+/**
+ * On release: true closes the sheet (as Cancel), false springs it back into place. In order
+ * (LAYOUT-020 §2 item 6): an input sheet or no downward pull springs back; an upward flick faster
+ * than the threshold springs back even past a quarter; then a quarter of the height, or a
+ * downward flick strictly faster than the threshold, closes.
+ */
 export function sheetDragCloses(g: SheetDrag, hasInputs: boolean): boolean {
   if (!dismissAllowed('drag', hasInputs) || g.dy <= 0) return false;
-  return g.dy >= g.height * SHEET_DRAG.closeFraction || g.vy >= SHEET_DRAG.closeVelocity;
+  if (g.vy < -SHEET_DRAG.closeVelocity) return false;
+  return g.dy >= g.height * SHEET_DRAG.closeFraction || g.vy > SHEET_DRAG.closeVelocity;
 }

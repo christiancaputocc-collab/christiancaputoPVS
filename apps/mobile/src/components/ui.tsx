@@ -246,9 +246,15 @@ export function PasswordField({
   autoComplete: 'password' | 'new-password';
 }) {
   const [shown, setShown] = useState(false);
+  const [focused, setFocused] = useState(false);
   return (
     <Field label={label} help={help} error={error}>
-      <View>
+      {/* LAYOUT-020 item 5: the box carries the border and the focus ring; the text area flexes
+          and the toggle sits beside it, so the value never runs under the toggle. */}
+      <View
+        testID="password-box"
+        style={[s.passwordBox, focused ? s.passwordBoxFocus : null, error ? s.inputError : null]}
+      >
         {/* No maxLength: the 12–64 rule is checked, never enforced by cutting the value (G4.2b). */}
         <TextInput
           accessibilityLabel={label}
@@ -258,21 +264,15 @@ export function PasswordField({
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete={autoComplete}
-          style={[
-            s.input,
-            {
-              paddingRight:
-                layout.target +
-                space[24] /* room for the Show toggle inside the field (G4.2b), sized for the placeholder label */,
-            },
-            error ? s.inputError : null,
-          ]}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[s.passwordInput, error ? s.passwordInputError : null]}
         />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={shown ? P.hidePassword : P.showPassword}
           onPress={() => setShown(!shown)}
-          style={s.showBtn}
+          style={[s.showBtn, error ? s.showBtnError : null]}
         >
           <Text style={[type('small'), { color: color.link, textDecorationLine: 'underline' }]}>
             {shown ? P.hide : P.show}
@@ -483,15 +483,52 @@ export const s = StyleSheet.create({
     backgroundColor: color['surface-base'],
   },
   inputError: { borderColor: color['error-600'], borderWidth: 2 },
+  // LAYOUT-020 item 5 (G4.2b): the bordered box holds the text area and the toggle side by side.
+  passwordBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: layout.controlHeight,
+    borderWidth: 1,
+    borderColor: color['border-control'],
+    borderRadius: radius.md,
+    backgroundColor: color['surface-base'],
+  },
+  passwordBoxFocus: {
+    outlineWidth: 2,
+    outlineStyle: 'solid',
+    outlineColor: color['focus-ring'],
+    outlineOffset: 2,
+  },
+  passwordInput: {
+    ...type('body'),
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    alignSelf: 'stretch',
+    paddingLeft: space[3],
+    paddingRight: space[2],
+    color: color['text-default'],
+    // The box draws the ring; the text area draws none of its own (a 0 px solid outline also
+    // replaces the browser's default focus outline in the web build).
+    outlineWidth: 0,
+    outlineStyle: 'solid',
+  },
+  // The 2 px error border is 1 px thicker, so the text moves in by 1 px less padding.
+  passwordInputError: { paddingLeft: space[3] - 1 },
   showBtn: {
-    position: 'absolute',
-    right: space[1],
-    top: 0,
-    bottom: 0,
+    flexGrow: 0,
+    flexShrink: 0,
     minWidth: layout.target,
+    minHeight: layout.target,
+    alignSelf: 'stretch',
+    marginVertical: -1,
+    marginRight: space[1],
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: space[2],
   },
+  // The toggle keeps its 44 px target inside the box's border without making the field taller.
+  showBtnError: { marginVertical: -2 },
   errRow: { flexDirection: 'row', alignItems: 'center', gap: space[1] },
   banner: {
     flexDirection: 'row',

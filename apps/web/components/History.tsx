@@ -35,6 +35,9 @@ export function displayValue(field: string | null, value: string | null): string
   if (field === 'role') return ROLE_VALUE[value] ?? value;
   // Round 4: an IM line's "no IM" value is check 14's "No IM: Owner covers" wording.
   if (field === 'inventory_manager' && value === 'none') return P.noImBadge;
+  // LAYOUT-020 item 3: the Status badge's labels; any other status value shows as stored.
+  if (field === 'status' && value === 'active') return P.active;
+  if (field === 'status' && value === 'deactivated') return P.deactivated;
   if (value === 'on') return P.on;
   if (value === 'off') return P.off;
   if (value === 'yes') return P.yes;

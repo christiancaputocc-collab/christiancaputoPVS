@@ -15,6 +15,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -69,6 +70,11 @@ export function useReduceMotion(): boolean {
  * and no screen-reader focus); a full-screen layer over that screen takes every tap above the
  * sheet; the scrim and that layer are hidden from screen readers; and the Modal's content is
  * `accessibilityViewIsModal` (VoiceOver stays inside).
+ *
+ * LAYOUT-020 item 6: an upward flick springs back (popup.ts), and with `scrollBody` the drag
+ * starts only when the body is at the top when the gesture starts; otherwise the gesture scrolls
+ * the body for its whole length (no hand-off mid-gesture). A sheet without `scrollBody` has a body
+ * that doesn't scroll, so it is always at the top.
  */
 export function Sheet({
   visible,
@@ -77,6 +83,7 @@ export function Sheet({
   children,
   full,
   hasInputs,
+  scrollBody,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -85,6 +92,8 @@ export function Sheet({
   full?: boolean;
   /** B1: whether the sheet holds any input field (text, radio, checkbox, switch, select). */
   hasInputs: boolean;
+  /** LAYOUT-020 (b): the body scrolls (a ScrollView with no top overscroll bounce). */
+  scrollBody?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -93,6 +102,10 @@ export function Sheet({
   const [scrim] = useState(() => new Animated.Value(0));
   const [slide] = useState(() => new Animated.Value(1)); // 1 = off screen, 0 = in place
   const [sheetHeight, setSheetHeight] = useState(0);
+  // LAYOUT-020 (b): whether the body is scrolled to offset 0 now, and as read when the current
+  // gesture started (the drag decision uses only the latter).
+  const [bodyAtTop, setBodyAtTop] = useState(true);
+  const [gestureAtTop, setGestureAtTop] = useState(true);
   // Opening mounts at once; closing keeps the Modal mounted until the sheet is off screen.
   if (visible && !mounted) setMounted(true);
 
@@ -131,8 +144,17 @@ export function Sheet({
   // and closes as Cancel past the shared threshold, or springs back. Taps inside still work,
   // because the gesture is claimed only after a vertical move (SHEET_DRAG.startPx).
   const dragEnabled = !full && backdropDismissible(hasInputs);
+  const takesDrag = (g: { dy: number; dx: number }) =>
+    !full && sheetDragStarts(g, hasInputs, gestureAtTop);
   const pan = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => !full && sheetDragStarts(g, hasInputs),
+    // Read the body's scroll position once, when the touch starts (never claims the touch).
+    onStartShouldSetPanResponderCapture: () => {
+      setGestureAtTop(bodyAtTop);
+      return false;
+    },
+    onMoveShouldSetPanResponder: (_, g) => takesDrag(g),
+    // A scrolling body would take the move first, so the sheet asks in the capture phase.
+    onMoveShouldSetPanResponderCapture: (_, g) => !!scrollBody && takesDrag(g),
     // slide is a fraction of the window height (see translateY), so the sheet tracks the finger.
     onPanResponderMove: (_, g) => slide.setValue(sheetDragOffset(g.dy, hasInputs) / height),
     onPanResponderRelease: (_, g) => {
@@ -226,7 +248,22 @@ export function Sheet({
               <Icon name="x" />
             </Pressable>
           </View>
-          {children}
+          {scrollBody ? (
+            <ScrollView
+              testID="sheet-body"
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ gap: space[4] }}
+              scrollEventThrottle={16}
+              // No top overscroll bounce, so a downward pull at the top moves the sheet instead.
+              bounces={!bodyAtTop}
+              overScrollMode={bodyAtTop ? 'never' : 'auto'}
+              onScroll={(e) => setBodyAtTop(e.nativeEvent.contentOffset.y <= 0)}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            children
+          )}
         </Animated.View>
       </View>
     </Modal>
