@@ -9,6 +9,9 @@ import {
   initialFocusDate,
   monthGrid,
   moveFocus,
+  formatDisplayDate,
+  formatTypedDate,
+  MONTHS_SHORT,
   normalizeOnBlur,
   parseTypedDate,
   rangeDays,
@@ -121,9 +124,21 @@ describe('typed entry (§4.2.1)', () => {
     expect(parseTypedDate('2026 10 03')).toEqual({ kind: 'ok', date: '2026-10-03' });
     expect(parseTypedDate('2026, 10, 03')).toEqual({ kind: 'ok', date: '2026-10-03' });
   });
+  it("accepts MM/DD/YYYY, the owner's typed format (PVS-022)", () => {
+    expect(parseTypedDate('10/02/2026')).toEqual({ kind: 'ok', date: '2026-10-02' });
+    expect(parseTypedDate(' 6/8/2026 ')).toEqual({ kind: 'ok', date: '2026-06-08' });
+    expect(parseTypedDate('10-2-2026')).toEqual({ kind: 'ok', date: '2026-10-02' });
+    expect(parseTypedDate('03/10/2026')).toEqual({ kind: 'ok', date: '2026-03-10' }); // month first
+    expect(parseTypedDate('02/29/2026').kind).toBe('not_real');
+    expect(parseTypedDate('13/01/2026').kind).toBe('not_real'); // day-first is not read
+    expect(parseTypedDate('02/29/2028').kind).toBe('ok');
+  });
   it('refuses two-digit years, other orders, words and times', () => {
     expect(parseTypedDate('26-10-03').kind).toBe('unreadable');
-    expect(parseTypedDate('03/10/2026').kind).toBe('unreadable');
+    expect(parseTypedDate('10/02/26').kind).toBe('unreadable');
+    expect(parseTypedDate('2026/10').kind).toBe('unreadable');
+    expect(parseTypedDate('Oct 2, 2026').kind).toBe('unreadable');
+    expect(parseTypedDate('10/02/2026 2:05 PM').kind).toBe('unreadable');
     expect(parseTypedDate('yesterday').kind).toBe('unreadable');
     expect(parseTypedDate('2026-10-03 10:00').kind).toBe('unreadable');
     expect(parseTypedDate('   ').kind).toBe('empty');
@@ -134,9 +149,20 @@ describe('typed entry (§4.2.1)', () => {
     expect(parseTypedDate('2028-02-29').kind).toBe('ok');
     expect(parseTypedDate('2026-13-01').kind).toBe('not_real');
   });
-  it('rewrites on blur only what reads as one date', () => {
-    expect(normalizeOnBlur(' 2026/9/7')).toBe('2026-09-07');
-    expect(normalizeOnBlur('9/7/2026')).toBe('9/7/2026');
+  it('rewrites on blur to MM/DD/YYYY only what reads as one date, never to the display format', () => {
+    expect(normalizeOnBlur('9/7/2026')).toBe('09/07/2026');
+    expect(normalizeOnBlur(' 10/02/2026 ')).toBe('10/02/2026');
+    expect(normalizeOnBlur(' 2026/9/7')).toBe('09/07/2026');
+    expect(normalizeOnBlur('02/30/2026')).toBe('02/30/2026');
+    expect(normalizeOnBlur('next week')).toBe('next week');
+  });
+  it('shows dates as "Oct 9, 2026" and types them as "10/02/2026"', () => {
+    expect(formatDisplayDate('2026-10-09')).toBe('Oct 9, 2026');
+    expect(formatDisplayDate('2026-09-30')).toBe('Sep 30, 2026');
+    expect(formatDisplayDate('2027-01-01')).toBe('Jan 1, 2027');
+    expect(formatTypedDate('2026-10-02')).toBe('10/02/2026');
+    expect(formatTypedDate('2026-06-08')).toBe('06/08/2026');
+    expect(MONTHS_SHORT).toHaveLength(12);
   });
 });
 

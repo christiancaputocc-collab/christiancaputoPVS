@@ -6,6 +6,7 @@ import {
   canGoToNextMonth,
   canGoToPreviousMonth,
   formatDisplayDate,
+  formatTypedDate,
   initialFocusDate,
   isWithin,
   monthGrid,
@@ -233,7 +234,7 @@ export function DateField({
     if (returnFocus) buttonRef.current?.focus();
   };
   const choose = (iso: IsoDate) => {
-    onChange(formatDisplayDate(iso)); // exactly as if it had been typed (§4.2.1)
+    onChange(formatTypedDate(iso)); // exactly as if it had been typed (§4.2.1), MM/DD/YYYY
     close();
   };
 

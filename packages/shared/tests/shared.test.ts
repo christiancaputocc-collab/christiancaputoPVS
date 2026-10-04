@@ -4,6 +4,7 @@ import {
   checkNewPassword,
   cleanDea,
   filterInventory,
+  formatDate,
   formatDateTimeInZone,
   isDeaShape,
   passwordByteLength,
@@ -138,7 +139,24 @@ describe('inventory order and filters (check 33)', () => {
 describe('times in the clinic zone (A28)', () => {
   it('shows the same instant differently per clinic', () => {
     const iso = '2026-10-02T04:30:00Z';
-    expect(formatDateTimeInZone(iso, 'America/Chicago')).toBe('2026-10-01 23:30');
-    expect(formatDateTimeInZone(iso, 'America/Phoenix')).toBe('2026-10-01 21:30');
+    expect(formatDateTimeInZone(iso, 'America/Chicago')).toBe('Oct 1, 2026, 11:30 PM');
+    expect(formatDateTimeInZone(iso, 'America/Phoenix')).toBe('Oct 1, 2026, 9:30 PM');
+  });
+  it('uses 12-hour time with a plain space before AM/PM (owner, PVS-022)', () => {
+    expect(formatDateTimeInZone('2026-10-02T19:05:00Z', 'America/Chicago')).toBe(
+      'Oct 2, 2026, 2:05 PM',
+    );
+    expect(formatDateTimeInZone('2026-10-02T05:00:00Z', 'America/Chicago')).toBe(
+      'Oct 2, 2026, 12:00 AM',
+    );
+    expect(formatDateTimeInZone('2026-10-02T17:00:00Z', 'America/Chicago')).toBe(
+      'Oct 2, 2026, 12:00 PM',
+    );
+    expect(formatDateTimeInZone('2026-10-02T16:59:00Z', 'America/Chicago')).toBe(
+      'Oct 2, 2026, 11:59 AM',
+    );
+  });
+  it("shows a lot's date-only expiry in the display format", () => {
+    expect(formatDate('2026-10-09')).toBe('Oct 9, 2026');
   });
 });

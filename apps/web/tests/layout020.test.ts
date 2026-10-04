@@ -94,8 +94,8 @@ describe('LAYOUT-020 item 3: account history status values', () => {
   it('C20-3.1 / 3.2: status values show the Status badge labels from P', () => {
     expect(displayValue('status', 'active')).toBe(P.active);
     expect(displayValue('status', 'deactivated')).toBe(P.deactivated);
-    expect(P.active).toBe('Active [placeholder]');
-    expect(P.deactivated).toBe('Deactivated [placeholder]');
+    expect(P.active).toBe('Active');
+    expect(P.deactivated).toBe('Deactivated');
   });
   it('C20-3.3 / §4.3: other status values and empties keep the fallback; other fields are unchanged', () => {
     expect(displayValue('status', 'suspended')).toBe('suspended');

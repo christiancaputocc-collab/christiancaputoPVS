@@ -313,12 +313,15 @@ export function Toggle({
   onChange,
   busy,
   name,
+  describedBy,
 }: {
   label: string;
   checked: boolean;
   onChange: (next: boolean) => void;
   busy?: boolean;
   name?: string;
+  /** Id of a help line under the switch (COPY-021 N1). */
+  describedBy?: string;
 }) {
   return (
     <>
@@ -327,6 +330,7 @@ export function Toggle({
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        aria-describedby={describedBy}
         aria-busy={busy || undefined}
         disabled={busy}
         className="toggle"

@@ -1,5 +1,5 @@
 /**
- * G5.5 (LAYOUT-009): signed out or session expired → S1 with "[placeholder] Signed out".
+ * G5.5 (LAYOUT-009): signed out or session expired → S1 with the signed-out banner (P.signedOut).
  *
  * Where the proxy sends a request that has no valid session. A page request is redirected to
  * S1. A server action (the `Next-Action` header) is let through instead: a proxy redirect would
