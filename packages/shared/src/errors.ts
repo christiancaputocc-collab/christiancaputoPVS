@@ -18,7 +18,6 @@ const FIELD_CODES: Record<string, FieldProblem> = {
   'invalid:name': { field: 'name', message: P.enterName },
   'invalid:email': { field: 'email', message: P.enterEmailField },
   'invalid:is_vet': { field: 'is_vet', message: P.chooseYesNo },
-  'invalid:outgoing_im_role': { field: 'outgoing_role', message: P.chooseNewRole },
   'invalid:address': { field: 'address', message: P.enterAddress },
   'invalid:dea_number': { field: 'dea_number', message: P.deaShape },
   'invalid:warning_window_days': { field: 'warning_window_days', message: P.enterWindow },
@@ -26,6 +25,7 @@ const FIELD_CODES: Record<string, FieldProblem> = {
   'invalid:drug_name': { field: 'drug_name', message: P.enterDrugName },
   'invalid:schedule': { field: 'schedule', message: P.chooseSchedule },
   'invalid:reason': { field: 'reason', message: P.enterReason },
+  role_required: { field: 'role', message: P.chooseARole },
 };
 
 export function pvsCode(message: string | null | undefined): string | null {

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { cleanDea, isDeaShape } from './dea';
 import { checkConfirm, checkNewPassword } from './password';
 import { P } from './placeholders';
-import { OUTGOING_IM_ROLES, ROLES, SCHEDULES, type Role } from './roles';
+import { ROLES, SCHEDULES, type Role } from './roles';
 import { isTimeZone } from './timezones';
 
 export type FieldErrors = Record<string, string>;
@@ -69,10 +69,10 @@ export interface AddAccountInput {
   email: string;
   role: string;
   is_vet?: string;
-  outgoing_role?: string;
   temporary_password: string;
-  clinicHasIm: boolean;
   allowedRoles: Role[];
+  /** LAYOUT-017 §4.1: IM is an unavailable choice while the clinic has an active IM. */
+  imUnavailable?: boolean;
 }
 
 export function validateAddAccount(input: AddAccountInput): FieldErrors {
@@ -80,11 +80,14 @@ export function validateAddAccount(input: AddAccountInput): FieldErrors {
   if (!input.name.trim()) errors.name = P.enterName;
   if (!/^[^@\s]+@[^@\s]+$/.test(input.email.trim())) errors.email = P.enterEmailField;
   const role = input.role as Role;
-  if (!ROLES.includes(role) || !input.allowedRoles.includes(role)) errors.role = P.chooseRole;
-  if (role === 'inventory_manager') {
+  if (
+    !ROLES.includes(role) ||
+    !input.allowedRoles.includes(role) ||
+    (role === 'inventory_manager' && input.imUnavailable)
+  )
+    errors.role = P.chooseARole;
+  else if (role === 'inventory_manager') {
     if (input.is_vet !== 'yes' && input.is_vet !== 'no') errors.is_vet = P.chooseYesNo;
-    if (input.clinicHasIm && !OUTGOING_IM_ROLES.includes(input.outgoing_role as Role))
-      errors.outgoing_role = P.chooseNewRole;
   }
   const p = checkNewPassword(input.temporary_password);
   if (p) errors.temporary_password = P[p];

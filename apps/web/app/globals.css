@@ -1478,3 +1478,521 @@ dialog.sheet.closing::backdrop {
 .account-card-list .badge {
   white-space: normal;
 }
+
+/* ------------------------------------------------------------------------------------------
+   PVS-018. LAYOUT-017 rev 3: the Role radio group (APG radios), the unavailable IM option and its
+   note, the confirmations. LAYOUT-016 rev 2: Account history disclosure, range row and calendar.
+   ------------------------------------------------------------------------------------------ */
+
+/* §4.1 Role radio group: whole row is the target, 44 px (48 on the phone), space-2 apart. */
+.role-radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.role-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--layout-target);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  outline: none;
+}
+.role-circle {
+  flex: none;
+  width: var(--layout-radio-circle);
+  height: var(--layout-radio-circle);
+  border-radius: var(--radius-full);
+  border: 2px solid var(--color-border-control);
+  background: var(--color-surface-base);
+  display: grid;
+  place-content: center;
+}
+.role-option[aria-checked='true'] .role-circle {
+  border-color: var(--color-action-primary);
+}
+.role-option[aria-checked='true'] .role-circle::after {
+  content: '';
+  width: var(--layout-radio-dot);
+  height: var(--layout-radio-dot);
+  border-radius: var(--radius-full);
+  background: var(--color-action-primary);
+}
+.role-option:focus-visible .role-circle {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.has-error .role-option:not(.unavailable) .role-circle {
+  border-color: var(--color-error-600);
+}
+/* §4.2: unavailable = dashed ring on a neutral-100 fill, neutral-500 label, never a dot, no hover;
+   pointer cursor because activating it shows the note. */
+.role-option.unavailable .role-circle {
+  border-style: dashed;
+  border-color: var(--color-neutral-500);
+  background: var(--color-neutral-100);
+}
+.role-option.unavailable .role-label {
+  color: var(--color-neutral-500);
+}
+.role-option[aria-disabled='true']:not(.unavailable) {
+  cursor: default;
+}
+/* The note: G4.5 info styling, compact, indented to the label. */
+.role-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0 calc(var(--layout-radio-circle) + var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-info-50);
+  border-left: var(--layout-banner-bar) solid var(--color-info-700);
+  border-radius: var(--radius-md);
+  color: var(--color-info-700);
+  font-size: var(--font-small-size);
+}
+.role-note .icon {
+  margin-top: 1px;
+}
+
+/* LAYOUT-009 S5 preview lines: info icon and a muted small line. */
+.preview-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-small-size);
+  color: var(--color-text-muted);
+}
+.preview-line .icon {
+  color: var(--color-info-700);
+  margin-top: 1px;
+}
+
+/* §4.4 confirmation summary box and "What happens" list. */
+.confirm-summary {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-neutral-50);
+  border: 1px solid var(--color-border-decorative);
+  border-radius: var(--radius-md);
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-6);
+}
+/* the values line up in one column (image 03) */
+.confirm-summary > div {
+  display: contents;
+}
+.confirm-summary dt {
+  font-size: var(--font-small-size);
+  color: var(--color-text-muted);
+}
+.confirm-summary dd {
+  margin: 0;
+  font-size: var(--font-small-size);
+  font-weight: 600;
+}
+.what-happens {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+  font-size: var(--font-small-size);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.subhead {
+  margin: 0;
+  font-size: var(--font-body-size);
+  font-weight: 600;
+}
+
+/* LAYOUT-016 §4.1: Account history, the same disclosure as Deactivated accounts. */
+.history-section {
+  margin-top: calc(var(--space-8) - var(--space-8)); /* the page gap supplies space-8 */
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-decorative);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.history-section h2 {
+  margin: 0;
+}
+.history-content {
+  display: flex;
+  flex-direction: column;
+}
+.history-content[hidden] {
+  display: none;
+}
+.history-content > .error-summary {
+  margin-bottom: var(--space-4);
+}
+.history-count {
+  margin: var(--space-5) 0 var(--space-4);
+}
+.history-content > .banner {
+  margin-bottom: var(--space-4);
+}
+.history-content > div:last-child:not(.history-list) {
+  margin-top: var(--space-4);
+}
+.history-list .card-list {
+  margin-top: 0;
+}
+.history-empty {
+  background: var(--color-surface-base);
+  border: 1px solid var(--color-border-decorative);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+}
+.history-empty > .icon {
+  color: var(--color-text-muted);
+}
+.history-empty p {
+  margin: 0;
+}
+.history-empty-title {
+  font-weight: 600;
+}
+.skeleton-row {
+  height: var(--layout-row-with-buttons);
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-neutral-100);
+}
+
+/* §4.2.4: one range row. Every item spans four subgrid row tracks (label, help, message,
+   control), so a message on one field never moves another field's control off the line. */
+.range-row {
+  display: grid;
+  grid-template-columns: 15rem 14.5rem 14.5rem auto;
+  grid-template-rows: repeat(4, auto);
+  column-gap: var(--space-6);
+  row-gap: 0;
+  justify-content: start;
+}
+.range-item {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  position: relative;
+}
+.range-item > label {
+  font-size: var(--font-small-size);
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+.range-item > .help {
+  margin: 0;
+  font-size: var(--font-small-size);
+  color: var(--color-text-muted);
+}
+.range-item > .range-msg:not(:empty) {
+  margin-top: var(--space-1);
+}
+.range-item > :last-child {
+  margin-top: var(--space-1);
+  align-self: end;
+}
+.range-item.has-error {
+  padding-left: var(--space-3);
+  border-left: var(--layout-error-bar) solid var(--color-error-600);
+}
+.range-apply .btn {
+  justify-self: start;
+}
+fieldset.range-dates {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* §4.2.2: the date field: text input and the 44 px calendar button inside one outline. */
+.date-control {
+  display: flex;
+  position: relative;
+}
+.date-control .input {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  border-right: 0;
+}
+.date-button {
+  flex: none;
+  width: var(--layout-target);
+  height: var(--layout-control-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border-control);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--color-surface-base);
+  color: var(--color-text-default);
+  cursor: pointer;
+}
+.date-button:hover,
+.date-button[aria-expanded='true'] {
+  background: var(--color-brand-teal-50);
+}
+.date-button:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.has-error .date-control .input {
+  border-right: 0;
+}
+.has-error .date-button {
+  border: 2px solid var(--color-error-600);
+  border-left-width: 1px;
+}
+
+/* The calendar: popover on desktop (388 px = 7 days, 6 gaps, padding), sheet on the phone. */
+.calendar-popover {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  width: calc(7 * var(--size-calendar-day) + 6 * var(--space-2) + 2 * var(--space-4));
+  padding: var(--space-4);
+  background: var(--color-surface-base);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+}
+.calendar-popover.align-right {
+  left: auto;
+  right: 0;
+}
+.calendar-popover.above {
+  top: auto;
+  bottom: calc(100% + var(--space-1));
+}
+.calendar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.calendar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.calendar-heading {
+  margin: 0;
+  font-family: var(--font-body-family);
+  font-size: var(--font-body-size);
+  font-weight: 600;
+  text-align: center;
+}
+.calendar-month:hover {
+  background: var(--color-brand-teal-50);
+}
+.calendar-month:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.calendar-month[aria-disabled='true'] {
+  background: var(--color-neutral-100);
+  color: var(--color-neutral-500);
+  border-color: var(--color-neutral-300);
+  cursor: default;
+}
+.calendar-grid {
+  border-collapse: separate;
+  border-spacing: var(--space-2) 0;
+  margin: 0 calc(-1 * var(--space-2));
+}
+.calendar-grid th {
+  font-size: var(--font-caption-size);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding-bottom: var(--space-1);
+}
+.calendar-grid td {
+  width: var(--size-calendar-day);
+  height: var(--size-calendar-day);
+  padding: 0;
+  text-align: center;
+  vertical-align: middle;
+}
+.calendar-grid tbody tr + tr td {
+  border-top: var(--space-2) solid transparent;
+}
+.calendar-day {
+  cursor: pointer;
+  position: relative;
+  outline: none;
+}
+.calendar-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-calendar-day-mark);
+  height: var(--size-calendar-day-mark);
+  border-radius: var(--radius-full);
+  font-size: var(--font-small-size);
+  color: var(--color-text-default);
+  font-variant-numeric: tabular-nums;
+}
+.calendar-day:not([aria-disabled='true']):hover .calendar-mark {
+  background: var(--color-brand-teal-50);
+}
+.calendar-day[aria-current='date'] .calendar-mark {
+  font-weight: 600;
+}
+.calendar-day[aria-current='date'] .calendar-mark::after {
+  content: '';
+  position: absolute;
+  bottom: var(--space-1);
+  left: 50%;
+  width: var(--space-1);
+  height: var(--space-1);
+  margin-left: calc(var(--space-1) / -2);
+  border-radius: var(--radius-full);
+  background: var(--color-brand-teal-700);
+}
+.calendar-day[aria-selected='true'] .calendar-mark,
+.calendar-day[aria-selected='true']:hover .calendar-mark {
+  background: var(--color-action-primary);
+  color: var(--color-neutral-0);
+}
+.calendar-day[aria-selected='true'][aria-current='date'] .calendar-mark::after {
+  background: var(--color-neutral-0);
+}
+.calendar-day:focus .calendar-mark {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.calendar-day[aria-disabled='true'] {
+  cursor: default;
+}
+.calendar-day[aria-disabled='true'] .calendar-mark {
+  color: var(--color-neutral-500);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.calendar-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 47.99rem) {
+  .role-option {
+    min-height: var(--layout-target-phone-primary);
+  }
+  .confirm-summary {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  .confirm-summary dd + dt {
+    margin-top: var(--space-2);
+  }
+  /* §4.11: confirmation actions stack full width, primary first. */
+  .stack-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .stack-actions .btn {
+    width: 100%;
+    min-height: var(--layout-target-phone-primary);
+    white-space: normal;
+  }
+  /* §4.6: the range control stacks; From and To side by side only at 10.5rem each or more. */
+  .range-row {
+    grid-template-columns: 1fr;
+    row-gap: var(--space-4);
+  }
+  .range-row > .range-item {
+    grid-row: auto;
+    grid-template-rows: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .range-row > .range-item > span:empty {
+    display: none;
+  }
+  fieldset.range-dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+    grid-auto-rows: auto;
+    column-gap: var(--space-4);
+  }
+  fieldset.range-dates > .range-item {
+    grid-row: span 4;
+  }
+  .range-item > :last-child {
+    align-self: stretch;
+  }
+  .range-apply > span {
+    display: none;
+  }
+  .range-apply .btn {
+    width: 100%;
+    min-height: var(--layout-target-phone-primary);
+  }
+  .date-control .input,
+  .date-button {
+    min-height: var(--layout-target-phone-primary);
+    height: var(--layout-target-phone-primary);
+  }
+  .date-button {
+    width: var(--layout-target-phone-primary);
+  }
+  .date-control .input {
+    padding: 0 var(--space-2);
+  }
+  /* The picker sheet: 44 px days, 8 px apart (356 px), centred; below 372 px the gap shrinks. */
+  dialog.sheet.calendar-sheet {
+    padding: var(--space-4);
+  }
+  /* Below 372 px (320 px reflow) the 44 px days need the room: the gap shrinks (§4.6, §5). */
+  @media (max-width: 23.24rem) {
+    dialog.sheet.calendar-sheet {
+      padding-inline: var(--space-1);
+    }
+    .calendar-sheet .calendar {
+      --calendar-gap: max(
+        0px,
+        calc((100vw - 2 * var(--space-1) - 7 * var(--size-calendar-day)) / 6)
+      );
+    }
+  }
+  .calendar-sheet .calendar {
+    --calendar-gap: max(
+      0px,
+      min(var(--space-2), calc((100vw - 2 * var(--space-4) - 7 * var(--size-calendar-day)) / 6))
+    );
+  }
+  .calendar-sheet .calendar-grid {
+    border-spacing: var(--calendar-gap) 0;
+    margin: 0 auto;
+    position: relative;
+    left: 0;
+    width: calc(7 * var(--size-calendar-day) + 8 * var(--calendar-gap));
+    margin-inline: calc(50% - (7 * var(--size-calendar-day) + 8 * var(--calendar-gap)) / 2);
+  }
+  .calendar-sheet .calendar-month,
+  .calendar-sheet .icon-button {
+    width: var(--layout-target-phone-primary);
+    height: var(--layout-target-phone-primary);
+  }
+  .calendar-sheet .calendar-actions .btn {
+    width: 100%;
+    min-height: var(--layout-target-phone-primary);
+  }
+}

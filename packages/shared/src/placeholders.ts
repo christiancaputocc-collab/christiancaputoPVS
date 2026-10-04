@@ -6,7 +6,24 @@
  * Nothing here is new wording: where the spec names a state without wording, the label says so
  * (for example the F30 message, which waits on this build's answer).
  */
-import type { Role } from './roles';
+import { ROLE_LABELS, type Role } from './roles';
+
+/**
+ * LAYOUT-016 §4.3: the range a history count or empty state names. Its wording only ever
+ * appears inside the marked strings below ("Account history (12 in the last 90 days)
+ * [placeholder]"), never on its own.
+ */
+export type HistoryScope =
+  | { kind: 'last_days'; days: number }
+  | { kind: 'this_year' }
+  | { kind: 'custom'; from: string; to: string };
+
+function scopeText(scope: HistoryScope | string): string {
+  if (typeof scope === 'string') return scope;
+  if (scope.kind === 'last_days') return `in the last ${scope.days} days`;
+  if (scope.kind === 'this_year') return 'this year';
+  return `from ${scope.from} to ${scope.to}`;
+}
 const ph = (s: string) => `${s} [placeholder]`;
 /** LAYOUT-014 §4.11 full role names for the Role filter and its pill (used only with a marker). */
 const ROLE_FULL: Record<Role, string> = {
@@ -291,7 +308,6 @@ export const P = {
   name: ph('Name'),
   loginEmail: ph('Login email'),
   role: ph('Role'),
-  roleHelp: (labels: string[]) => `[placeholder: role options] ${labels.join(', ')}`,
   isVetQuestion: 'Is this person a veterinarian? [placeholder]',
   isVetHelp: '[ph] Required when the role is IM. Nothing is pre-selected.',
   chooseYesNo: '[ph] Choose yes or no',
@@ -300,10 +316,7 @@ export const P = {
   newTemporaryPassword: ph('New temporary password'),
   clinicReadOnly: (clinic: string) => `[placeholder] Clinic: ${clinic}`,
   countStartsOff: '[placeholder] Count permission starts off',
-  alreadyHasIm: (clinic: string, name: string) =>
-    `[placeholder] ${clinic} already has an IM: ${name}`,
   newRoleFor: (name: string) => `New role for ${name} [placeholder]`,
-  chooseNewRole: '[placeholder: new role required]',
   auditNoteAccount: '[placeholder] This change is recorded in the account history.',
   auditNoteSettings: '[placeholder] This change is recorded in the settings history',
   saveChanges: ph('Save changes'),
@@ -324,13 +337,6 @@ export const P = {
   vetStartsNo: '[placeholder] Veterinarian: starts at No',
   vetStartsYes: '[placeholder: Veterinarian starts at Yes]',
   vetFixedYes: '[placeholder: Veterinarian fixed Yes]',
-  replaceImTitle: (name: string) => `Make ${name} the IM? [placeholder]`,
-  replaceImSummary: (newIm: string, oldIm: string) =>
-    `[placeholder: summary line] ${newIm} / ${oldIm}`,
-  removeImTitle: '[placeholder: Remove IM title]',
-  removeImLine: (clinic: string) =>
-    `[placeholder] ${clinic} will have no IM. You’ll have its duties and notifications`,
-  confirm: 'Confirm [placeholder]',
   setTempTitle: (name: string) => `Set a new temporary password for ${name}? [placeholder]`,
   setTempLine:
     '[placeholder] Their current temporary password stops working. The new one is valid for 7 days, and they must change it when they first sign in.',
@@ -340,7 +346,7 @@ export const P = {
   deactivateTitle: (name: string) => `Deactivate ${name}? [placeholder]`,
   deactivateLine: '[placeholder: they can’t sign in; their name stays on every record]',
   countTurnsOff: '[placeholder] Count permission turns off',
-  reactivateTitle: (name: string) => `[placeholder: Reactivate title] ${name}`,
+  reactivateTitle: (name: string) => `Reactivate ${name}? [placeholder]`,
   reactivateLine: '[placeholder: they can sign in again with their existing password]',
   deleteTitle: (name: string) => `Delete ${name}'s account? [placeholder]`,
   deleteLine:
@@ -361,6 +367,115 @@ export const P = {
     notification: (clinic: string, setting: string, on: string) =>
       `[placeholder: saved] ${clinic} – ${setting}: ${on}`,
     imSaved: (clinic: string) => `[placeholder: IM saved] ${clinic}`,
+  },
+
+  // LAYOUT-017 rev 3: the Role radio group, the IM guard rails and the confirmations. Every
+  // string is the spec's [placeholder] / [ph] text; Content owns the final words.
+  roleOption: (role: Role) => ph(ROLE_LABELS[role]),
+  chooseARole: '[ph] Choose a role',
+  imUnavailableNote: (im: string) =>
+    `Reassign ${im} before assigning a new Inventory manager [placeholder]`,
+  roleChangeTitle: (name: string) => `Change ${name}'s role? [placeholder]`,
+  currentRole: 'Current role [ph]',
+  newRole: 'New role [ph]',
+  whatHappens: 'What happens [placeholder]',
+  noImUntilAssigned: (clinic: string) =>
+    `[ph] ${clinic} will have no Inventory manager until you assign one.`,
+  youHaveImDuties: '[ph] Until then, you have the Inventory manager’s duties and notifications.',
+  stopsImTasks: (name: string) =>
+    `[ph] ${name} stops having the Inventory manager’s tasks and gets the new role’s access.`,
+  vetFixedAtYes: '[placeholder] Veterinarian: fixed at Yes',
+  imCanThenBeChosen: '[ph] Inventory manager can then be chosen for anyone in this clinic.',
+  imRoleAvailableNow: '[ph] The Inventory manager role becomes available to assign right away.',
+  changeRoleTo: (role: Role) => `Change role to ${ROLE_LABELS[role]} [placeholder]`,
+  reactivateIntro: {
+    i: (name: string, clinic: string, im: string) =>
+      `[ph] ${name} was the Inventory manager. ${clinic} now has one: ${im}. Choose a different role to reactivate them.`,
+    ii: (name: string, clinic: string) =>
+      `[ph] Choose ${name}’s role to reactivate them. ${clinic} has no Inventory manager right now.`,
+    iii: (name: string) => `[ph] Choose ${name}’s role to reactivate them.`,
+  },
+  roleAfterReactivating: 'Role after reactivating [placeholder]',
+  wasRole: (role: Role) => `Was: ${ROLE_LABELS[role]} [placeholder]`,
+  chooseRoleToReactivate: (name: string) => `[ph] Choose a role to reactivate ${name}`,
+  chooseRoleFor: (name: string) => `[ph] Choose a role for ${name}`,
+  vetAsRecorded: (isVet: boolean) =>
+    `[placeholder] Veterinarian: ${isVet ? 'Yes' : 'No'}, as recorded`,
+  becomeIm: (clinic: string) =>
+    `[ph] They become ${clinic}’s Inventory manager. Its duties and notifications move from you to them.`,
+  reactivateAs: (role: Role) => `Reactivate as ${ROLE_LABELS[role]} [placeholder]`,
+  imExistsRefusal: (clinic: string, im: string) =>
+    `[ph] ${clinic} already has an Inventory manager: ${im}. The choices have been updated.`,
+  imChangedRefusal: (clinic: string) =>
+    `[ph] ${clinic}’s Inventory manager changed since you opened this. The choices have been updated.`,
+  // Owner demo amendment (2026-10-04): update_account refuses a role change on a deactivated
+  // account (pvs:role_change_deactivated). Wording is Content's.
+  roleChangeDeactivatedRefusal:
+    '[placeholder: deactivated account, its role is chosen only when reactivating]',
+  // Owner amendment (2026-10-04, 10:47 CT): update_account refuses a vet-flag change on a
+  // deactivated account (pvs:vet_flag_change_deactivated). Wording is Content's.
+  vetFlagChangeDeactivatedRefusal:
+    '[placeholder: deactivated account, its veterinarian flag is locked until reactivated]',
+  roleChangedRefusal: (name: string) =>
+    `[ph] ${name}’s role changed since you opened this. Close and open it again.`,
+  // Success banners (§4.4, §4.6, §4.7 row 10, §4.15)
+  swapSuccess: (name: string, role: Role, clinic: string) =>
+    `[ph] ${name} is now ${ROLE_LABELS[role]}. ${clinic} has no Inventory manager. You have its duties and notifications.`,
+  deactivatedImSuccess: (name: string, clinic: string) =>
+    `[placeholder] ${name} deactivated. ${clinic} has no Inventory manager. You have its duties and notifications.`,
+  reactivatedAs: (name: string, role: Role) =>
+    `[placeholder] ${name} reactivated as ${ROLE_LABELS[role]}. They can sign in again.`,
+  // S7 Manage IM, an active IM (§4.15)
+  currentImLabel: 'Current Inventory manager [placeholder]',
+  reassignBeforeAssigning: (im: string) =>
+    `[placeholder] Reassign ${im} before assigning a new Inventory manager.`,
+  removeAsIm: 'Remove as Inventory manager [placeholder]',
+  chooseNewRoleFor: (im: string) => `[ph] Choose a new role for ${im}`,
+
+  // LAYOUT-016 rev 2: Account history with a date range
+  historyHeading: (n: number, scope: HistoryScope) =>
+    `Account history (${n} ${scopeText(scope)}) [placeholder]`,
+  historyHeadingAllTime: (n: number) => `Account history (${n}, all time) [placeholder]`,
+  historyCount: (n: number, scope: HistoryScope) =>
+    `[placeholder] ${n} changes ${scopeText(scope)}${n ? ', newest first' : ''}`,
+  historyCountAllTime: (n: number) =>
+    `[placeholder] ${n} changes, all time${n ? ', newest first' : ''}`,
+  historyShowing: (m: number, n: number, scope: HistoryScope) =>
+    `[placeholder] Showing ${m} of ${n} changes ${scopeText(scope)}, newest first`,
+  historyShowingAllTime: (m: number, n: number) =>
+    `[placeholder] Showing ${m} of ${n} changes, all time, newest first`,
+  historyEmpty: (scope: HistoryScope) => `[placeholder] No account changes ${scopeText(scope)}`,
+  historyTryLonger: '[placeholder] Try a longer date range.',
+  showAllTime: 'Show all time [placeholder]',
+  dateRange: 'Date range [placeholder]',
+  rangeOption: {
+    last_7: 'Last 7 days [placeholder]',
+    last_30: 'Last 30 days [placeholder]',
+    last_90: 'Last 90 days [placeholder]',
+    this_year: 'This year [placeholder]',
+    all_time: 'All time [placeholder]',
+    custom: 'Custom range [placeholder]',
+  },
+  customRangeLegend: '[placeholder] Custom date range',
+  dateFrom: 'From [placeholder]',
+  dateTo: 'To [placeholder]',
+  dateHint: '[ph] e.g. [date format TBD]',
+  applyRange: 'Apply range [placeholder]',
+  chooseDate: (field: 'From' | 'To') => `Choose ${field} date [placeholder]`,
+  chooseDateSelected: (field: 'From' | 'To', date: string) =>
+    `Choose ${field} date [placeholder], selected ${date} [placeholder]`,
+  previousMonth: 'Previous month [ph]',
+  nextMonth: 'Next month [ph]',
+  monthHeading: (y: number, m: number) =>
+    `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${y} [placeholder]`,
+  dateError: {
+    empty: (f: 'From' | 'To') => `[ph] Enter a ${f} date`,
+    unreadable: (f: 'From' | 'To') => `[ph] Enter ${f} as a date, e.g. [date format TBD]`,
+    not_real: (f: 'From' | 'To') => `[ph] ${f} must be a real date`,
+    after_today: (f: 'From' | 'To') => `[ph] ${f} can’t be after today`,
+    before_first_day: (f: 'From' | 'To', firstDay: string) =>
+      `[ph] ${f} can’t be before ${firstDay}, when this clinic was added`,
+    order: () => '[ph] To must be the same as or after From',
   },
 
   history: {
@@ -429,7 +544,6 @@ export const P = {
   removeDrugKeeps: '[placeholder] Its add and remove history stays visible',
   enterName: '[placeholder: name required]',
   enterEmailField: '[placeholder: email required]',
-  chooseRole: '[placeholder: role required]',
   enterClinicName: '[placeholder: clinic name required]',
   enterAddress: '[placeholder: address required]',
   enterDea: '[placeholder: DEA number required]',
@@ -453,11 +567,7 @@ export const P = {
   chooseAccount: '[placeholder: choose an account]',
   noOtherAccounts:
     '[placeholder] This clinic has no other accounts yet. Add one in Users and roles',
-  currentIm: (name: string) => `[placeholder: current IM] ${name}`,
-  replaceIm: ph('Replace'),
   removeIm: ph('Remove'),
-  newIm: '[placeholder: new IM]',
-  clinicWillHaveNoIm: '[placeholder] clinic will have no IM',
   imVetNote: '[placeholder: vet-flag rule note, wording is Content’s]',
   save: ph('Save'),
   toggleName: (setting: string, clinic: string) => `${setting} – ${clinic}`,

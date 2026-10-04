@@ -19,11 +19,21 @@ export function Sheet({
   onClose,
   title,
   children,
+  closeOnBackdrop,
+  onOpened,
+  className,
+  id,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** LAYOUT-016 §4.6: the date picker sheet closes from a scrim tap (no change). */
+  closeOnBackdrop?: boolean;
+  /** Called after the sheet opens, instead of focusing the title (the date picker focuses a day). */
+  onOpened?: () => void;
+  className?: string;
+  id?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -40,7 +50,8 @@ export function Sheet({
       if (!d.open) {
         closeOpenTooltip();
         d.showModal();
-        titleRef.current?.focus(); // focus moves in at once; it doesn't wait for the slide
+        if (onOpened) onOpened();
+        else titleRef.current?.focus(); // focus moves in at once; it doesn't wait for the slide
       }
       return;
     }
@@ -56,16 +67,24 @@ export function Sheet({
       reduce ? 0 : duration.sheetExit,
     );
     return () => window.clearTimeout(t);
+    // onOpened is read only at the moment of opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      id={id}
+      className={`sheet${className ? ` ${className}` : ''}`}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
+      }}
+      onClick={(e) => {
+        if (!closeOnBackdrop || e.target !== ref.current) return;
+        const r = ref.current.getBoundingClientRect();
+        if (e.clientY < r.top) onClose();
       }}
     >
       {open || shown ? (

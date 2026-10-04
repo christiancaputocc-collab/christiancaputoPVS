@@ -3,15 +3,16 @@
 import {
   accountListView,
   activeFilterCount,
-  addableRoles,
   DEFAULT_ACCOUNT_SORT,
   formatDateTimeInZone,
   hasCountPermissionToggle,
   isAdminRole,
+  manageFields,
+  needsRoleChangeConfirmation,
   nextSort,
-  OUTGOING_IM_ROLES,
   P,
-  ROLE_LABELS,
+  reactivateVariant,
+  roleGroupChoices,
   ROLES,
   sortColumn,
   temporaryPasswordValidUntil,
@@ -26,19 +27,21 @@ import { CancelButton, Dialog } from '@/components/Dialog';
 import {
   ErrorSummary,
   PasswordField,
-  SelectField,
   SubmitButton,
   TextField,
   Toggle,
   useFormAction,
   YesNoField,
 } from '@/components/forms';
+import { newRoleLines, RoleChangeConfirmation } from '@/components/RoleChangeConfirmation';
+import { RoleRadioGroup } from '@/components/RoleRadioGroup';
 import { RoleTag } from '@/components/RoleTag';
 import { Sheet } from '@/components/Sheet';
 import { Badge, Banner, EmptyPanel, Icon } from '@/components/ui';
 import {
   accountStatus,
   addAccount,
+  currentActiveIm,
   setTemporaryPassword,
   updateAccount,
   type ActionState,
@@ -66,7 +69,11 @@ type Open =
   | { kind: 'deactivate' | 'reactivate' | 'delete'; id: string }
   | null;
 
-const roleOptions = (roles: Role[]) => roles.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
+/** The clinic's active IM (decision 45): a deactivated IM doesn't hold the role. */
+export interface ActiveIm {
+  id: string;
+  name: string;
+}
 
 function countCell(a: AccountRow) {
   if (a.role === 'owner' || a.role === 'inventory_manager') return P.alwaysOn;
@@ -386,7 +393,28 @@ export function UsersClient({
   // Search, filters, sort and the tooltip are for the Owner and IM only (LAYOUT-014 §4.5,
   // §4.11). The page already refuses everyone else (NotAvailable); this keeps the component honest.
   const admin = isAdminRole(viewerRole);
-  const im = accounts.find((a) => a.role === 'inventory_manager');
+  const pageIm = accounts.find((a) => a.role === 'inventory_manager' && a.status === 'active');
+  // LAYOUT-017 §4.8: Add, Manage and Reactivate read the current active IM when they open (and
+  // again when the page data changes after a save or a refusal), not only with the page.
+  const [freshIm, setFreshIm] = useState<{ key: string; im: ActiveIm | null } | null>(null);
+  const openKey = open ? `${open.kind}:${'id' in open ? open.id : ''}` : '';
+  useEffect(() => {
+    if (!open || !['add', 'manage', 'reactivate'].includes(open.kind)) return;
+    let live = true;
+    void currentActiveIm().then((im) => {
+      if (live) setFreshIm({ key: openKey, im });
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, accounts]);
+  const im: ActiveIm | null =
+    freshIm && freshIm.key === openKey
+      ? freshIm.im
+      : pageIm
+        ? { id: pageIm.id, name: pageIm.name }
+        : null;
   const byId = (id: string) => accounts.find((a) => a.id === id);
   const canManage = (a: AccountRow) =>
     isOwner || (a.role !== 'owner' && a.role !== 'inventory_manager');
@@ -738,6 +766,10 @@ export function UsersClient({
           key={k}
           open={open?.kind === k}
           onClose={() => setOpen(target ? { kind: 'manage', id: target.id } : null)}
+          // §4.6: the IM's Deactivate confirmation is an alertdialog with no input, so the
+          // backdrop cancels it (B1). Reactivate has the role input: its backdrop does nothing.
+          alert={k === 'deactivate' && !!im && target?.id === im.id}
+          closeOnBackdrop={k === 'deactivate' && !!im && target?.id === im.id}
           title={
             target
               ? k === 'deactivate'
@@ -749,16 +781,39 @@ export function UsersClient({
           }
         >
           {open?.kind === k && target ? (
-            <StatusForm
-              op={k}
-              a={target}
-              onDone={done}
-              onCancel={() => setOpen({ kind: 'manage', id: target.id })}
-            />
+            k === 'reactivate' ? (
+              <ReactivateForm
+                a={target}
+                viewerRole={viewerRole}
+                im={im}
+                clinicName={clinicName}
+                onDone={done}
+                onCancel={() => setOpen({ kind: 'manage', id: target.id })}
+              />
+            ) : (
+              <StatusForm
+                op={k}
+                a={target}
+                isActiveIm={!!im && target.id === im.id && target.status === 'active'}
+                clinicName={clinicName}
+                onDone={done}
+                onCancel={() => setOpen({ kind: 'manage', id: target.id })}
+              />
+            )
           ) : null}
         </Dialog>
       ))}
     </>
+  );
+}
+
+/** LAYOUT-009 S5 preview line: info icon and a muted small line. */
+function PreviewLine({ children }: { children: ReactNode }) {
+  return (
+    <p className="preview-line">
+      <Icon name="info" size={18} />
+      <span>{children}</span>
+    </p>
   );
 }
 
@@ -771,27 +826,33 @@ function AddAccountForm({
 }: {
   viewerRole: Role;
   clinicName: string;
-  im?: AccountRow;
+  im: ActiveIm | null;
   onDone: (m: string) => void;
   onCancel: () => void;
 }) {
   const [state, onSubmit, pending] = useFormAction<ActionState>(addAccount, {});
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState<Role | null>(null);
   useEffect(() => {
     if (state.done && state.success) onDone(state.success);
   }, [state, onDone]);
-  const roles = addableRoles(viewerRole);
-  const isIm = role === 'inventory_manager';
+  // §4.1, §4.3: IM is an unavailable choice while the clinic has an active IM; the IM viewer
+  // never sees it (check 19).
+  const choices = roleGroupChoices({
+    viewer: viewerRole,
+    purpose: 'add',
+    activeImId: im?.id ?? null,
+  });
+  const chosen = role && choices.some((c) => c.role === role && !c.unavailable) ? role : null;
+  const isIm = chosen === 'inventory_manager';
   const errors = state.errors ?? {};
   return (
     <form onSubmit={onSubmit} className="form-stack" noValidate>
       <ErrorSummary
         errors={errors}
-        order={['name', 'email', 'role', 'is_vet', 'outgoing_role', 'temporary_password']}
+        order={['name', 'email', 'role', 'is_vet', 'temporary_password']}
         labels={errors.is_vet ? { is_vet: P.chooseYesNoSummary } : undefined}
       />
       {state.banner ? <Banner kind="error" title={state.banner} /> : null}
-      <input type="hidden" name="clinic_has_im" value={im ? 'yes' : 'no'} />
       <TextField name="name" label={P.name} autoComplete="off" error={errors.name} />
       <TextField
         name="email"
@@ -800,14 +861,16 @@ function AddAccountForm({
         autoComplete="off"
         error={errors.email}
       />
-      <SelectField
+      <RoleRadioGroup
         name="role"
         label={P.role}
-        help={P.roleHelp(roles.map((r) => ROLE_LABELS[r]))}
-        placeholder={P.chooseRole}
-        options={roleOptions(roles)}
-        error={errors.role}
+        choices={choices}
+        value={chosen}
         onChange={setRole}
+        imName={im?.name}
+        error={errors.role}
+        disabled={pending}
+        fieldId="field-role"
       />
       {isIm ? (
         <YesNoField
@@ -817,19 +880,7 @@ function AddAccountForm({
           error={errors.is_vet}
         />
       ) : null}
-      {isIm && im ? (
-        <>
-          <Banner kind="info" title={P.alreadyHasIm(clinicName, im.name)} />
-          <SelectField
-            name="outgoing_role"
-            label={P.newRoleFor(im.name)}
-            placeholder={P.chooseNewRole}
-            options={roleOptions(OUTGOING_IM_ROLES)}
-            error={errors.outgoing_role}
-          />
-        </>
-      ) : null}
-      {role === 'veterinarian' || role === 'technician_controlled' ? (
+      {chosen === 'veterinarian' || chosen === 'technician_controlled' ? (
         <p className="font-small muted">{P.countStartsOff}</p>
       ) : null}
       <PasswordField
@@ -863,7 +914,7 @@ function ManageForm({
   a: AccountRow;
   viewerRole: Role;
   viewerId: string;
-  im?: AccountRow;
+  im: ActiveIm | null;
   clinicName: string;
   timeZone: string;
   onDone: (m: string) => void;
@@ -873,24 +924,29 @@ function ManageForm({
   const [state, onSubmit, pending] = useFormAction<ActionState>(updateAccount, {});
   const isOwner = viewerRole === 'owner';
   const ownRow = a.role === 'owner';
+  const fields = manageFields(viewerRole, a);
+  const roleMode = fields.role;
   const [role, setRole] = useState<Role>(a.role);
   const [vet, setVet] = useState<boolean>(!!a.is_vet);
   const [count, setCount] = useState<boolean>(a.count_permission);
-  const [confirm, setConfirm] = useState<'replace' | 'remove' | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [confirm, setConfirm] = useState(false);
+  const saveRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (state.done && state.success) onDone(state.success);
   }, [state, onDone]);
 
-  const roleChoices: Role[] = isOwner
-    ? ['staff_member', 'technician', 'technician_controlled', 'veterinarian', 'inventory_manager']
-    : ['staff_member', 'technician', 'technician_controlled', 'veterinarian'];
+  const imId = im?.id ?? null;
+  const choices = roleGroupChoices({
+    viewer: viewerRole,
+    purpose: 'manage',
+    activeImId: imId,
+    target: { id: a.id, role: a.role, status: a.status },
+  });
   const changed = role !== a.role;
-  const replacing = role === 'inventory_manager' && changed && im && im.id !== a.id;
-  const removing = a.role === 'inventory_manager' && changed;
-  const showVetToggle =
-    isOwner && (a.role === 'owner' || a.role === 'inventory_manager') && !changed;
-  const showCount = hasCountPermissionToggle(a.role) && !changed && a.status === 'active';
+  const wasActiveIm = a.role === 'inventory_manager' && a.status === 'active' && a.id === imId;
+  // A deactivated account's Veterinarian is read-only text, like Role (owner, 10:47 CT).
+  const showVetToggle = fields.vetToggle && !changed;
+  const showCount = fields.countToggle && !changed;
   const showTemp =
     a.must_change_password &&
     a.status === 'active' &&
@@ -903,30 +959,45 @@ function ManageForm({
   const errors = state.errors ?? {};
 
   const submitMain = (e: React.FormEvent<HTMLFormElement>) => {
-    if ((replacing || removing) && !confirm) {
+    // §4.4: a change away from the clinic's active IM goes through the confirmation first.
+    if (!confirm && needsRoleChangeConfirmation(a, role, imId)) {
       e.preventDefault();
-      setConfirm(replacing ? 'replace' : 'remove');
+      setConfirm(true);
       return;
     }
     onSubmit(e);
   };
 
   return (
-    <form ref={formRef} onSubmit={submitMain} className="form-stack" noValidate>
-      {state.banner ? <Banner kind="error" title={state.banner} /> : null}
+    <form onSubmit={submitMain} className="form-stack" noValidate>
+      {state.banner && !confirm ? <Banner kind="error" title={state.banner} /> : null}
       <input type="hidden" name="account_id" value={a.id} />
       <input type="hidden" name="account_name" value={a.name} />
-      {!ownRow ? (
+      {/* §4.9 item 9: the role the dialog opened with; a stale one is refused. */}
+      <input type="hidden" name="expected_role" value={a.role} />
+      <input type="hidden" name="was_active_im" value={wasActiveIm ? 'yes' : 'no'} />
+      {roleMode === 'read_only' ? (
+        // A deactivated account: the recorded role as text (LAYOUT-009 G4.2 read-only); it is
+        // chosen again only in Reactivate (§4.7). No role is sent, so Save never changes it.
         <>
-          <SelectField
+          <div className="field">
+            <span className="label">{P.role}</span>
+            <span>{P.roleOption(a.role)}</span>
+          </div>
+          <input type="hidden" name="role" value="" />
+        </>
+      ) : roleMode === 'editable' ? (
+        <>
+          <RoleRadioGroup
             name="role"
             label={P.role}
-            defaultValue={a.role}
-            options={roleOptions(roleChoices)}
-            onChange={(v) => {
-              setRole(v as Role);
-              setConfirm(null);
-            }}
+            choices={choices}
+            value={role}
+            onChange={setRole}
+            imName={im?.name}
+            error={errors.role}
+            disabled={pending}
+            fieldId="field-role"
           />
           {changed && hasCountPermissionToggle(a.role) && a.count_permission ? (
             <Banner kind="info" title={P.countWillTurnOff} />
@@ -1030,52 +1101,147 @@ function ManageForm({
           </div>
         </>
       ) : null}
-      {/* Replace IM / Remove IM confirmations (S5): their own dialog over Manage; one save. */}
-      <Dialog
-        open={!!confirm}
-        onClose={() => setConfirm(null)}
-        title={confirm === 'replace' ? P.replaceImTitle(a.name) : P.removeImTitle}
-      >
-        {confirm ? (
-          <div className="form-stack">
-            <ErrorSummary errors={errors} order={['outgoing_role']} />
-            {state.banner ? <Banner kind="error" title={state.banner} /> : null}
-            <Banner
-              kind="info"
-              title={
-                confirm === 'replace'
-                  ? P.alreadyHasIm(clinicName, im!.name)
-                  : P.removeImLine(clinicName)
-              }
-            />
-            {confirm === 'replace' ? (
-              <>
-                <SelectField
-                  name="outgoing_role"
-                  label={P.newRoleFor(im!.name)}
-                  placeholder={P.chooseNewRole}
-                  options={roleOptions(OUTGOING_IM_ROLES)}
-                  error={errors.outgoing_role}
-                />
-                <p className="font-small">{P.replaceImSummary(a.name, im!.name)}</p>
-              </>
-            ) : null}
-            <input
-              type="hidden"
-              name="needs_outgoing"
-              value={confirm === 'replace' ? 'yes' : 'no'}
-            />
-            <p className="font-small muted">{P.auditNoteAccount}</p>
-            <div className="dialog-actions">
-              <SubmitButton pending={pending}>{P.confirm}</SubmitButton>
-              <CancelButton onClick={() => setConfirm(null)} />
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
+      <RoleChangeConfirmation
+        open={confirm}
+        name={a.name}
+        newRole={changed ? role : null}
+        clinicName={clinicName}
+        banner={confirm ? state.banner : undefined}
+        pending={pending}
+        onCancel={() => {
+          setConfirm(false);
+          // Back to Manage with the new role still checked; focus to Save changes (§4.4).
+          window.setTimeout(
+            () => saveRef.current?.querySelector<HTMLElement>('button[type=submit]')?.focus(),
+            0,
+          );
+        }}
+      />
       <p className="font-small muted">{P.auditNoteAccount}</p>
-      <div className="dialog-actions">
-        <SubmitButton pending={pending}>{P.saveChanges}</SubmitButton>
+      <div className="dialog-actions" ref={saveRef}>
+        {/* Nothing editable (a deactivated account): no Save, only Cancel and close, as in the
+            LAYOUT-009 S2 switcher. */}
+        {fields.canSave ? <SubmitButton pending={pending}>{P.saveChanges}</SubmitButton> : null}
+        <CancelButton onClick={onCancel} />
+      </div>
+    </form>
+  );
+}
+
+/**
+ * §4.7: Reactivate any account. The role is chosen again: a required group with nothing checked,
+ * "Was: [role]" as help, the variant's intro, the chosen role's lines, and a primary that stays
+ * aria-disabled (focusable, pressable) until a role is checked. The backdrop does nothing (B1).
+ */
+function ReactivateForm({
+  a,
+  viewerRole,
+  im,
+  clinicName,
+  onDone,
+  onCancel,
+}: {
+  a: AccountRow;
+  viewerRole: Role;
+  im: ActiveIm | null;
+  clinicName: string;
+  onDone: (m: string) => void;
+  onCancel: () => void;
+}) {
+  const [state, onSubmit, pending] = useFormAction<ActionState>(accountStatus, {});
+  const [role, setRole] = useState<Role | null>(null);
+  const [missing, setMissing] = useState(0);
+  useEffect(() => {
+    if (state.done && state.success) onDone(state.success);
+  }, [state, onDone]);
+  // §4.8: after an IM refusal the group reloads with nothing checked.
+  const [seenStamp, setSeenStamp] = useState(state.stamp);
+  if (seenStamp !== state.stamp) {
+    setSeenStamp(state.stamp);
+    if (state.reload) setRole(null);
+  }
+  const choices = roleGroupChoices({
+    viewer: viewerRole,
+    purpose: 'reactivate',
+    activeImId: im?.id ?? null,
+    target: { id: a.id, role: a.role, status: a.status },
+  });
+  const chosen = role && choices.some((c) => c.role === role && !c.unavailable) ? role : null;
+  const variant = reactivateVariant(a, im?.id ?? null);
+  const intro =
+    variant === 'i'
+      ? P.reactivateIntro.i(a.name, clinicName, im?.name ?? '')
+      : variant === 'ii'
+        ? P.reactivateIntro.ii(a.name, clinicName)
+        : P.reactivateIntro.iii(a.name);
+  const groupError =
+    (missing > 0 && !chosen) || state.errors?.role ? P.chooseRoleFor(a.name) : undefined;
+  const lines: string[] =
+    chosen === 'inventory_manager'
+      ? [
+          a.role === 'inventory_manager'
+            ? P.vetAsRecorded(!!a.is_vet)
+            : a.role === 'veterinarian'
+              ? P.vetStartsYes
+              : P.vetStartsNo,
+          P.becomeIm(clinicName),
+        ]
+      : chosen
+        ? newRoleLines(chosen)
+        : [];
+
+  return (
+    <form
+      onSubmit={(e) => {
+        if (!chosen) {
+          // G4.2: nothing is sent; the summary takes focus and the group shows its error.
+          e.preventDefault();
+          if (!pending) setMissing((n) => n + 1);
+          return;
+        }
+        onSubmit(e);
+      }}
+      className="form-stack"
+      noValidate
+    >
+      <ErrorSummary
+        errors={groupError ? { role: groupError } : {}}
+        labels={{ role: P.chooseRoleToReactivate(a.name) }}
+        order={['role']}
+        focusKey={missing + (state.stamp ?? 0)}
+      />
+      {state.banner ? <Banner kind="error" title={state.banner} focus /> : null}
+      <input type="hidden" name="op" value="reactivate" />
+      <input type="hidden" name="account_id" value={a.id} />
+      <input type="hidden" name="account_name" value={a.name} />
+      <p>{intro}</p>
+      <p>{P.reactivateLine}</p>
+      <RoleRadioGroup
+        name="role"
+        label={P.roleAfterReactivating}
+        help={P.wasRole(a.role)}
+        choices={choices}
+        value={chosen}
+        onChange={setRole}
+        imName={im?.name}
+        error={groupError}
+        disabled={pending}
+        fieldId="field-role"
+      />
+      {lines.map((l) => (
+        <PreviewLine key={l}>{l}</PreviewLine>
+      ))}
+      <p className="font-small muted">{P.auditNoteAccount}</p>
+      <div className="dialog-actions stack-actions">
+        <button
+          type="submit"
+          className="btn btn-primary"
+          aria-disabled={!chosen || pending ? true : undefined}
+          aria-busy={pending || undefined}
+          disabled={pending}
+        >
+          {pending ? P.saving : chosen ? P.reactivateAs(chosen) : P.reactivate}
+        </button>
         <CancelButton onClick={onCancel} />
       </div>
     </form>
@@ -1124,11 +1290,15 @@ function TempPasswordForm({
 function StatusForm({
   op,
   a,
+  isActiveIm,
+  clinicName,
   onDone,
   onCancel,
 }: {
-  op: 'deactivate' | 'reactivate' | 'delete';
+  op: 'deactivate' | 'delete';
   a: AccountRow;
+  isActiveIm: boolean;
+  clinicName: string;
   onDone: (m: string) => void;
   onCancel: () => void;
 }) {
@@ -1143,27 +1313,30 @@ function StatusForm({
       <input type="hidden" name="op" value={op} />
       <input type="hidden" name="account_id" value={a.id} />
       <input type="hidden" name="account_name" value={a.name} />
+      <input type="hidden" name="was_active_im" value={isActiveIm ? 'yes' : 'no'} />
       {op === 'deactivate' ? (
         <>
           <p>{P.deactivateLine}</p>
+          {/* §4.6: the IM's three lines (ruling a, decision 49). */}
+          {isActiveIm ? (
+            <div>
+              <p className="label">{P.whatHappens}</p>
+              <ul className="what-happens">
+                <li>{P.noImUntilAssigned(clinicName)}</li>
+                <li>{P.youHaveImDuties}</li>
+                <li>{P.imRoleAvailableNow}</li>
+              </ul>
+            </div>
+          ) : null}
           {vetOrTplus ? <p className="font-small">{P.countTurnsOff}</p> : null}
-        </>
-      ) : op === 'reactivate' ? (
-        <>
-          <p>{P.reactivateLine}</p>
-          {vetOrTplus ? <p className="font-small">{P.countStartsOff}</p> : null}
         </>
       ) : (
         <p>{P.deleteLine}</p>
       )}
       <p className="font-small muted">{P.auditNoteAccount}</p>
-      <div className="dialog-actions">
+      <div className={`dialog-actions${isActiveIm ? ' stack-actions' : ''}`}>
         <SubmitButton pending={pending} kind={op === 'delete' ? 'destructive' : 'primary'}>
-          {op === 'deactivate'
-            ? P.deactivate
-            : op === 'reactivate'
-              ? P.reactivate
-              : P.deleteAccount}
+          {op === 'deactivate' ? P.deactivate : P.deleteAccount}
         </SubmitButton>
         <CancelButton onClick={onCancel} />
       </div>

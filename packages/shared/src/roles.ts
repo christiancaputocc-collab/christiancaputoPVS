@@ -33,14 +33,6 @@ export function addableRoles(viewer: Role): Role[] {
       : [];
 }
 
-/** Roles the outgoing IM can move to (S5 Replace IM, S7 Manage IM). */
-export const OUTGOING_IM_ROLES: Role[] = [
-  'staff_member',
-  'technician',
-  'technician_controlled',
-  'veterinarian',
-];
-
 /** Count permission exists only on Vet and T+ (checks 21, 22). */
 export function hasCountPermissionToggle(role: Role): boolean {
   return role === 'veterinarian' || role === 'technician_controlled';

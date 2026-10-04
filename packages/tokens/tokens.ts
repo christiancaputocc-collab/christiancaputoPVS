@@ -290,9 +290,11 @@ export const opacity = {
  */
 export const scrimNative = '#002E3785';
 
-/** BRAND PVS-014 "Tooltip and sheet motion tokens": sizes in rem. */
+/** BRAND PVS-014 "Tooltip and sheet motion tokens" and PVS-016 (date picker): sizes in rem. */
 export const size = {
   tooltipMax: 17.5, // 280 px; on narrow screens min(17.5rem, 100vw - 2rem)
+  calendarDay: 2.75, // 44 px: the date picker day cell (target); cells sit space-2 apart
+  calendarDayMark: 2.5, // 40 px: the visual circle inside a day cell; focus ring 2 px outside it
 } as const;
 
 /** BRAND PVS-014: ms. `delay-tooltip` is the pointer-hover delay before a tooltip shows. */

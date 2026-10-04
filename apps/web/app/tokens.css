@@ -104,6 +104,8 @@
   --opacity-paw-watermark: 0.12;
   --opacity-scrim: 0.52;
   --size-tooltip-max: 17.5rem;
+  --size-calendar-day: 2.75rem;
+  --size-calendar-day-mark: 2.5rem;
   --delay-tooltip: 300ms;
   --duration-sheet-enter: 250ms;
   --duration-sheet-exit: 200ms;
