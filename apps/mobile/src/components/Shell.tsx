@@ -2,24 +2,11 @@ import { P, ROLE_LABELS } from '@pvs/shared';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  Image,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
-import { duration, easing, scrimNative } from '@pvs/tokens';
 import { color, gradient, gradientFallback, layout, radius, shadow, space, type } from '../theme';
+import { Sheet } from './Sheet';
 import { Body, Button, H1, Icon } from './ui';
 
 const appBarBg = {
@@ -34,154 +21,8 @@ const logoRule = {
   experimental_backgroundImage: gradient.logo,
 } as object;
 
-// Scrim motion (BRAND "Scrim", PVS-012, and "Bottom sheet motion", PVS-014): the scrim fades on
-// its own timing, in 150 ms ease-out and out 100 ms ease-in. BRAND names no tokens for these two
-// values, so they stay constants here.
-const SCRIM_IN_MS = 150;
-const SCRIM_OUT_MS = 100;
-// Sheet slide (BRAND PVS-014 tokens duration-sheet-enter / easing-sheet-enter and
-// duration-sheet-exit / easing-sheet-exit): in 250 ms ease-out, out 200 ms ease-in.
-const SHEET_ENTER_MS = duration.sheetEnter;
-const SHEET_EXIT_MS = duration.sheetExit;
-const EASE_OUT = Easing.bezier(...easing.sheetEnter);
-const EASE_IN = Easing.bezier(...easing.sheetExit);
-const nativeDriver = Platform.OS !== 'web';
-
-/** The OS reduce-motion setting (AccessibilityInfo), kept current while the app runs. */
-function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (alive) setReduce(on);
-    });
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return reduce;
-}
-
-/**
- * Bottom sheet (G4: radius-xl top corners). A separate full-screen scrim View (BRAND PVS-012
- * color-scrim, #002E3785) sits behind the sheet and fades; only the sheet slides. Under the OS
- * reduce-motion setting nothing animates. Tapping above the sheet closes it, as before (rulings
- * B1/B2 are open with Product).
- */
-export function Sheet({
-  visible,
-  onClose,
-  title,
-  children,
-  full,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  title: string;
-  children: ReactNode;
-  full?: boolean;
-}) {
-  const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
-  const reduceMotion = useReduceMotion();
-  const [mounted, setMounted] = useState(visible);
-  const [scrim] = useState(() => new Animated.Value(0));
-  const [slide] = useState(() => new Animated.Value(1)); // 1 = off screen, 0 = in place
-  // Opening mounts at once; closing keeps the Modal mounted until the sheet is off screen.
-  if (visible && !mounted) setMounted(true);
-
-  useEffect(() => {
-    if (!mounted) return;
-    // Under the OS reduce-motion setting every duration is 0: the scrim and sheet appear at once.
-    const ms = (value: number) => (reduceMotion ? 0 : value);
-    const timing = (
-      v: Animated.Value,
-      toValue: number,
-      duration: number,
-      easing: (t: number) => number,
-    ) =>
-      Animated.timing(v, {
-        toValue,
-        duration: ms(duration),
-        easing,
-        useNativeDriver: nativeDriver,
-      });
-    const anim = visible
-      ? Animated.parallel([
-          timing(scrim, 1, SCRIM_IN_MS, EASE_OUT),
-          timing(slide, 0, SHEET_ENTER_MS, EASE_OUT),
-        ])
-      : Animated.parallel([
-          timing(scrim, 0, SCRIM_OUT_MS, EASE_IN),
-          timing(slide, 1, SHEET_EXIT_MS, EASE_IN),
-        ]);
-    anim.start(({ finished }) => {
-      if (finished && !visible) setMounted(false);
-    });
-    return () => anim.stop();
-  }, [visible, mounted, reduceMotion, scrim, slide]);
-
-  const translateY = slide.interpolate({ inputRange: [0, 1], outputRange: [0, height] });
-  return (
-    <Modal visible={mounted} transparent={!full} animationType="none" onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: full ? 'flex-start' : 'flex-end' }}>
-        {!full ? (
-          <Animated.View
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: scrimNative, opacity: scrim, pointerEvents: 'none' },
-            ]}
-          />
-        ) : null}
-        {!full ? (
-          <Pressable accessibilityLabel={P.close} style={{ flex: 1 }} onPress={onClose} />
-        ) : null}
-        <Animated.View
-          accessibilityViewIsModal
-          style={[
-            {
-              backgroundColor: color['surface-base'],
-              padding: space[6],
-              gap: space[4],
-              paddingBottom: space[6] + insets.bottom,
-              boxShadow: shadow[3],
-            } as object,
-            full
-              ? { flex: 1, paddingTop: space[6] + insets.top }
-              : { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
-            { transform: [{ translateY }] },
-          ]}
-        >
-          <View
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-          >
-            <Text accessibilityRole="header" style={[type('h3'), { flex: 1 }]}>
-              {title}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={P.close}
-              onPress={onClose}
-              style={{
-                width: layout.target,
-                height: layout.target,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Icon name="x" />
-            </Pressable>
-          </View>
-          {children}
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-}
+// The bottom sheet lives in ./Sheet (B1/B2, PVS-019); re-exported for existing imports.
+export { Sheet };
 
 export function ClinicRows({ onPick, busy }: { onPick: (id: string) => void; busy?: boolean }) {
   const { me, clinic } = useAuth();
@@ -373,7 +214,12 @@ export function AppBar({
         </View>
       </View>
       <View style={logoRule} />
-      <Sheet visible={account} onClose={() => setAccount(false)} title={P.account}>
+      <Sheet
+        visible={account}
+        onClose={() => setAccount(false)}
+        title={P.account}
+        hasInputs={false}
+      >
         <View style={{ gap: space[1] }}>
           <Body strong>{me?.name}</Body>
           {me ? (
@@ -399,6 +245,7 @@ export function AppBar({
         onClose={() => setSwitching(false)}
         title={P.switchClinicTitle}
         full
+        hasInputs={false}
       >
         <Body muted>{P.switchClinicHelp}</Body>
         <ScrollView contentContainerStyle={{ gap: space[3] }}>

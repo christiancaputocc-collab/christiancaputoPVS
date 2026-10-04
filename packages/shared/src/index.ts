@@ -12,3 +12,4 @@ export * from './accounts';
 export * from './calendar';
 export * from './history';
 export * from './imRules';
+export * from './popup';

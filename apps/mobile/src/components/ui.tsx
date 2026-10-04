@@ -1,7 +1,7 @@
 import { P, type InventoryRow, type ProductGroup, type Schedule } from '@pvs/shared';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
+  AccessibilityInfo,
   Image,
   Pressable,
   StyleSheet,
@@ -96,6 +96,23 @@ export function Body({
 }
 
 type Kind = 'primary' | 'secondary' | 'tertiary';
+
+/** The fill for a button state. Busy keeps the rest fill (BRAND "Busy" row: `color-action-primary`),
+ * so pressing a busy button doesn't change it either. */
+export function buttonFill(kind: Kind, state: { pressed: boolean; busy: boolean }) {
+  const pressed = state.pressed && !state.busy;
+  if (kind === 'primary')
+    return pressed ? color['action-primary-pressed'] : color['action-primary'];
+  if (kind === 'secondary') return pressed ? color['brand-teal-50'] : color['surface-base'];
+  return undefined;
+}
+
+/**
+ * G4.1 button. Busy (BRAND Busy rows, LAYOUT-009 G4.1): the rest fill and white label stay, the
+ * label becomes the busy label (no spinner: BRAND names none), it can't be pressed again
+ * (busy + disabled state, like the web's aria-busy + aria-disabled), its width doesn't shrink,
+ * and the busy label is announced (BRAND: "announced through a status region").
+ */
 export function Button({
   kind = 'primary',
   label,
@@ -116,28 +133,42 @@ export function Button({
   accessibilityLabel?: string;
 }) {
   const fg = kind === 'primary' ? color['text-inverse'] : color.link;
+  const isBusy = !!busy;
+  const [restWidth, setRestWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (isBusy) AccessibilityInfo.announceForAccessibility(busyLabel);
+  }, [isBusy, busyLabel]);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ busy: !!busy }}
-      onPress={busy ? undefined : onPress}
+      accessibilityLabel={isBusy ? busyLabel : (accessibilityLabel ?? label)}
+      // aria-busy / aria-disabled are React Native's cross-platform busy and disabled state
+      // (accessibilityState on iOS and Android, the same attributes on the web).
+      aria-busy={isBusy}
+      aria-disabled={isBusy}
+      // LAYOUT-017: native disabled only while the request runs, so it can't be pressed again.
+      disabled={isBusy}
+      onPress={isBusy ? undefined : onPress}
+      onLayout={(e) => {
+        if (!isBusy) setRestWidth(e.nativeEvent.layout.width);
+      }}
       style={({ pressed }) => [
         s.btn,
         kind === 'primary' && {
-          backgroundColor: pressed ? color['action-primary-pressed'] : color['action-primary'],
+          backgroundColor: buttonFill(kind, { pressed, busy: isBusy }),
           minHeight: layout.targetPhonePrimary,
         },
         kind === 'secondary' && {
           borderColor: color.primary,
           borderWidth: 1,
-          backgroundColor: pressed ? color['brand-teal-50'] : color['surface-base'],
+          backgroundColor: buttonFill(kind, { pressed, busy: isBusy }),
         },
         kind === 'tertiary' && { paddingHorizontal: 0 },
         full && { alignSelf: 'stretch' },
+        isBusy && restWidth !== null && { minWidth: restWidth },
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} tint={fg} /> : null}
+      {!isBusy && icon ? <Icon name={icon} tint={fg} /> : null}
       <Text
         style={[
           type('body', 600),
@@ -145,7 +176,7 @@ export function Button({
           kind === 'tertiary' && { textDecorationLine: 'underline' },
         ]}
       >
-        {busy ? busyLabel : label}
+        {isBusy ? busyLabel : label}
       </Text>
     </Pressable>
   );

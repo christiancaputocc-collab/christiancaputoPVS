@@ -352,7 +352,6 @@ export function DateField({
           open={open}
           onClose={() => close()}
           title={P.chooseDate(field)}
-          closeOnBackdrop
           className="calendar-sheet"
           onOpened={() =>
             document

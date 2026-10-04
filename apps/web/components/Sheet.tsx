@@ -3,6 +3,7 @@
 import { P } from '@pvs/shared';
 import { duration } from '@pvs/tokens';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useBackdrop } from '@/lib/useBackdrop';
 import { closeOpenTooltip } from './RoleTag';
 import { Icon } from './ui';
 
@@ -12,14 +13,18 @@ import { Icon } from './ui';
  * over duration-sheet-enter (ease-out) and out over duration-sheet-exit (ease-in); the scrim
  * fades on its own timing (150 ms in, 100 ms out). Under reduced motion nothing animates and the
  * sheet closes at once. It unmounts, and the browser returns focus to the trigger, after the
- * exit ends. Clicking the scrim does nothing, as with dialogs (rulings B1/B2 open).
+ * exit ends.
+ *
+ * B1 (check 64): a tap on the scrim closes a sheet with no input field (the date picker sheet), as
+ * Cancel, through `onClose`; a sheet with any input field (Filters and sort) ignores it. Decided
+ * from the DOM at the moment of the tap, like Dialog. B2: the scrim is `color-scrim` and the
+ * native modal makes the page behind inert to pointer, keyboard and screen reader.
  */
 export function Sheet({
   open,
   onClose,
   title,
   children,
-  closeOnBackdrop,
   onOpened,
   className,
   id,
@@ -28,8 +33,6 @@ export function Sheet({
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** LAYOUT-016 §4.6: the date picker sheet closes from a scrim tap (no change). */
-  closeOnBackdrop?: boolean;
   /** Called after the sheet opens, instead of focusing the title (the date picker focuses a day). */
   onOpened?: () => void;
   className?: string;
@@ -38,6 +41,7 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
+  const backdrop = useBackdrop(ref, onClose);
   // Stays true through the exit slide so the content doesn't vanish while it moves.
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
@@ -81,11 +85,8 @@ export function Sheet({
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        if (!closeOnBackdrop || e.target !== ref.current) return;
-        const r = ref.current.getBoundingClientRect();
-        if (e.clientY < r.top) onClose();
-      }}
+      onPointerDown={backdrop.onPointerDown}
+      onClick={backdrop.onClick}
     >
       {open || shown ? (
         <>
