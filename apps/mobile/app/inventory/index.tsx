@@ -299,8 +299,10 @@ function InventoryForClinic() {
             onPress={() => setDraft({ ...draft, group: g })}
           />
         ))}
-        <View style={{ flexDirection: 'row', gap: space[3] }}>
+        {/* LAYOUT-020 item 4: stacked, full width, Apply first, space-3 apart. */}
+        <View style={{ gap: space[3] }}>
           <Button
+            full
             label={P.apply}
             onPress={() => {
               setFilters(draft);
@@ -308,6 +310,7 @@ function InventoryForClinic() {
             }}
           />
           <Button
+            full
             kind="secondary"
             label={P.clear}
             onPress={() => {

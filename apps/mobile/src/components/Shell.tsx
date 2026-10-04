@@ -162,7 +162,10 @@ export function AppBar({
                   accessible
                   accessibilityLabel={`${P.clinic}: ${clinic.name}`}
                 >
-                  <Text style={[type('label-caps'), { color: color['neutral-200'] }]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[type('label-caps'), { color: color['neutral-200'] }]}
+                  >
                     {P.clinic}
                   </Text>
                   <Text

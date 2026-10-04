@@ -38,6 +38,7 @@ import { RoleRadioGroup } from '@/components/RoleRadioGroup';
 import { RoleTag } from '@/components/RoleTag';
 import { Sheet } from '@/components/Sheet';
 import { Badge, Banner, EmptyPanel, Icon } from '@/components/ui';
+import { scrollRegionProps, splitEmail, useOverflowsX } from '@/lib/tableLayout';
 import {
   accountStatus,
   addAccount,
@@ -149,6 +150,19 @@ function SortHeader({
   );
 }
 
+/** LAYOUT-020 item 2: the email breaks only after the @ (a `<wbr>` between two nowrap parts). */
+function LoginEmail({ email }: { email: string }) {
+  const parts = splitEmail(email);
+  if (!parts) return email;
+  return (
+    <>
+      <span className="login-email-part">{parts[0]}</span>
+      <wbr />
+      <span className="login-email-part">{parts[1]}</span>
+    </>
+  );
+}
+
 /** Desktop table (G4.3). No Veterinarian column, for any viewer (LAYOUT-014 §4.12). */
 function AccountsTable({
   rows,
@@ -164,10 +178,20 @@ function AccountsTable({
   onSort?: (s: AccountSort) => void;
   empty?: ReactNode;
 }) {
+  // LAYOUT-020 item 2: while the table is wider than its container, the container is a
+  // focusable region named by the caption.
+  const captionId = useId();
+  const [scrollRef, overflows] = useOverflowsX<HTMLDivElement>();
   return (
-    <div className="table-container responsive">
+    <div
+      ref={scrollRef}
+      className="table-container responsive users-scroll"
+      {...scrollRegionProps(overflows, captionId)}
+    >
       <table className="data users">
-        <caption className="visually-hidden">{caption}</caption>
+        <caption id={captionId} className="visually-hidden">
+          {caption}
+        </caption>
         <thead>
           <tr>
             <SortHeader column="name" label={P.col.name} sort={sort} onSort={onSort} />
@@ -187,7 +211,9 @@ function AccountsTable({
             rows.map((a) => (
               <tr key={a.id}>
                 <th scope="row">{a.name}</th>
-                <td>{a.email}</td>
+                <td className="login-email">
+                  <LoginEmail email={a.email} />
+                </td>
                 <td>
                   <RoleTag role={a.role} tooltip={rp.tooltip} />
                 </td>

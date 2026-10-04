@@ -106,7 +106,9 @@ export function AccountMenu({ name, role }: { name: string; role: Role }) {
           <span className="name">{name}</span>
           <span className="role">{ROLE_LABELS[role]}</span>
         </span>
-        <Icon name="chevron-down" />
+        <span className="account-chevron">
+          <Icon name="chevron-down" />
+        </span>
       </button>
       {open ? (
         <div className="menu-popover">
@@ -147,11 +149,16 @@ export function AppBar({
         {clinic ? (
           <>
             <span className="appbar-divider" aria-hidden="true" />
-            <div className="clinic-context" aria-label={`${P.clinic} ${clinic.name}`}>
-              <span className="font-label-caps">{P.clinic}</span>
-              <span className="clinic-name" title={clinic.name}>
+            {/* LAYOUT-020 item 1: both visible lines may be cut with an ellipsis, so screen
+                readers get the full name from visually hidden text instead (no title tooltip). */}
+            <div className="clinic-context">
+              <span className="font-label-caps" aria-hidden="true">
+                {P.clinic}
+              </span>
+              <span className="clinic-name" aria-hidden="true">
                 {clinic.name}
               </span>
+              <span className="visually-hidden">{`${P.clinic}: ${clinic.name}`}</span>
             </div>
           </>
         ) : null}
@@ -221,15 +228,22 @@ export function AppShell({
             aria-controls="main-nav"
             onClick={() => setNavOpen((o) => !o)}
           >
-            <Icon name="menu" />
-            {P.menu}
+            <Icon name="menu" size={24} />
+            <span className="visually-hidden">{P.menu}</span>
           </button>
         }
       >
         {canSwitch ? (
-          <button type="button" className="btn-inverse-link" onClick={() => setSwitchOpen(true)}>
+          <button
+            type="button"
+            className="btn-inverse-link switch-clinic"
+            aria-label={P.switchClinic}
+            onClick={() => setSwitchOpen(true)}
+          >
             <Icon name="arrow-right-left" />
-            {P.switchClinic}
+            {/* Compact width shows the existing short label; the name stays the full one. */}
+            <span className="switch-label-full">{P.switchClinic}</span>
+            <span className="switch-label-short">{P.switchShort}</span>
           </button>
         ) : null}
         <span className="appbar-spacer" />

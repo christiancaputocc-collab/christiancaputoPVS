@@ -341,22 +341,56 @@ a:hover {
 .textarea:disabled {
   background: var(--color-neutral-100);
 }
+/* G4.2b password field, LAYOUT-020 item 5: the wrapper is the bordered box; the text area flexes
+   and the Show/Hide toggle sits beside it at its own width, so the value never runs under it. */
 .password-wrap {
-  position: relative;
   display: flex;
+  align-items: center;
+  min-height: var(--layout-control-height);
+  background: var(--color-surface-base);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
 }
-/* Room for the Show/Hide toggle; sized for the current bracketed placeholder label. */
-.password-wrap .input {
-  padding-right: calc(var(--layout-target) + var(--space-24));
+.password-wrap:hover {
+  border-color: var(--color-neutral-700);
+}
+.password-wrap:has(.input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.password-wrap:has(.input:disabled) {
+  background: var(--color-neutral-100);
+}
+.has-error .password-wrap {
+  border: 2px solid var(--color-error-600);
+}
+.password-wrap .input,
+.has-error .password-wrap .input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0; /* the box sets the 44 px height */
+  align-self: stretch;
+  border: 0;
+  background: transparent;
+  padding-right: var(--space-2);
+}
+/* The 2 px error border is 1 px thicker, so 1 px less padding keeps the text still. */
+.has-error .password-wrap .input {
+  padding-left: calc(var(--space-3) - 1px);
+}
+.password-wrap .input:focus-visible {
+  outline: none;
 }
 .password-toggle {
-  position: absolute;
-  right: var(--space-1);
-  top: 50%;
-  transform: translateY(-50%);
+  flex: none;
+  /* 44 px target; the negative block margin keeps it inside the border without making the
+     field taller than the other 44 px controls. */
+  margin: -1px var(--space-1) -1px 0;
+  min-width: var(--layout-target);
   min-height: var(--layout-target);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
   background: none;
   border: 1px solid transparent;
@@ -366,6 +400,9 @@ a:hover {
   font-size: var(--font-small-size);
   cursor: pointer;
   padding: 0 var(--space-2);
+}
+.has-error .password-toggle {
+  margin-block: -2px;
 }
 .suffix-row {
   display: flex;
@@ -594,9 +631,14 @@ fieldset.field.has-error {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* LAYOUT-020 item 1: clipped at every width, so neither line can paint over Switch clinic. */
+  overflow: hidden;
 }
 .clinic-context .font-label-caps {
   color: var(--color-neutral-200);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .clinic-name {
   font-weight: 600;
@@ -608,6 +650,12 @@ fieldset.field.has-error {
 }
 .appbar-spacer {
   flex: 1;
+}
+.switch-label-short {
+  display: none;
+}
+.account-chevron {
+  display: inline-flex;
 }
 .account-menu {
   position: relative;
@@ -1063,8 +1111,51 @@ dialog.dialog {
   .account-text {
     display: none;
   }
+  /* LAYOUT-020 item 1: priority row. Menu, mark, divider and Account never shrink; Switch shrinks
+     only to its longest word; the clinic context takes what's left and is the only part cut. */
   .menu-toggle {
     display: inline-flex;
+    flex: none;
+    justify-content: center;
+    width: var(--layout-target);
+    height: var(--layout-target);
+    padding: 0;
+    border-radius: var(--radius-full);
+  }
+  .appbar-logo-mark,
+  .appbar-divider,
+  .account-menu {
+    flex: none;
+  }
+  .clinic-context {
+    flex: 1 1 auto;
+    min-width: var(--space-16);
+  }
+  .switch-clinic {
+    flex: 0 1 auto;
+    min-width: min-content;
+    justify-content: center;
+    text-align: center;
+  }
+  .switch-clinic .icon,
+  .switch-label-full {
+    display: none;
+  }
+  .switch-label-short {
+    display: inline;
+  }
+  .appbar-spacer {
+    display: none;
+  }
+  .account-button {
+    justify-content: center;
+    width: var(--layout-target);
+    height: var(--layout-target);
+    padding: 0;
+    border-radius: var(--radius-full);
+  }
+  .account-chevron {
+    display: none;
   }
   .sidenav {
     display: none;
@@ -1119,9 +1210,6 @@ dialog.dialog {
   .filter-bar .field {
     width: 100%;
   }
-  .clinic-name {
-    max-width: 14ch;
-  }
 }
 .reset-page .logo-stacked {
   display: none;
@@ -1168,6 +1256,9 @@ table.data.rows-clinics .badge {
   display: flex;
   gap: var(--space-6);
   align-items: flex-end;
+  /* LAYOUT-020 item 2: the fields wrap instead of pushing the page sideways. */
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
 }
 .users-filter-desktop .filter-select {
   width: 16.25rem; /* 260 px (LAYOUT-014 §2) */
@@ -1209,6 +1300,35 @@ table.data.rows-clinics .badge {
 }
 .users-count {
   margin: 0;
+}
+
+/* LAYOUT-020 item 2, Users tables only: space-3 cell sides, a wrapping Status badge and a login
+   email that breaks only after the @, so the table fits from a 1244 px window up. Narrower, only
+   the container scrolls; it is a focusable region while it overflows (UsersClient). */
+table.data.users td,
+table.data.users tbody th,
+table.data.users thead th {
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+table.data.users .badge {
+  white-space: normal;
+  align-items: flex-start;
+  padding-block: calc((var(--layout-badge-min-height) - 1lh) / 2);
+}
+table.data.users .badge .icon {
+  flex: none;
+  margin-block: calc((1lh - 16px) / 2); /* the badge icon is 16 px (Badge) */
+}
+table.data.users .login-email {
+  overflow-wrap: anywhere;
+}
+table.data.users .login-email-part {
+  white-space: nowrap;
+}
+.table-container.users-scroll:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
 /* Sortable headers, S5 only: 44 px header row; the button is the label plus 12 px each side. */
