@@ -254,9 +254,9 @@ otp_expiry = 3600
 # sender_name = "Admin"
 
 # PVS (addendum F15): the reset email links to the Next.js reset web page with a one-time token hash,
-# so the link works from any phone or desktop browser. Subject and body are placeholders (no copy).
+# so the link works from any phone or desktop browser. Subject and body: COPY-021 Rev 2 (E9–E12).
 [auth.email.template.recovery]
-subject = "[placeholder] Reset your password"
+subject = "Reset your password"
 content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize notification email template

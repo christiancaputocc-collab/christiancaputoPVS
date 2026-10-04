@@ -3,6 +3,7 @@
 import {
   checkCustomRange,
   formatDisplayDate,
+  formatTypedDate,
   HISTORY_RANGES,
   type HistoryScope,
   isHistoryRange,
@@ -148,8 +149,8 @@ export function AccountHistory({
           firstDay,
           applied.from && applied.to ? { from: applied.from, to: applied.to } : undefined,
         );
-        setFromText(formatDisplayDate(pre.from));
-        setToText(formatDisplayDate(pre.to));
+        setFromText(formatTypedDate(pre.from));
+        setToText(formatTypedDate(pre.to));
       }
       return; // nothing changes until Apply
     }

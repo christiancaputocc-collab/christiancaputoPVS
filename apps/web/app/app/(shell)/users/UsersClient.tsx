@@ -956,6 +956,7 @@ function ManageForm({
   const [count, setCount] = useState<boolean>(a.count_permission);
   const [confirm, setConfirm] = useState(false);
   const saveRef = useRef<HTMLDivElement>(null);
+  const countHelpId = useId();
   useEffect(() => {
     if (state.done && state.success) onDone(state.success);
   }, [state, onDone]);
@@ -1068,8 +1069,12 @@ function ManageForm({
               checked={count}
               onChange={setCount}
               name="count_permission"
+              describedBy={countHelpId}
             />
           </div>
+          <p className="help" id={countHelpId}>
+            {P.countPermissionHelp}
+          </p>
         </div>
       ) : (
         <input type="hidden" name="count_permission" value="" />

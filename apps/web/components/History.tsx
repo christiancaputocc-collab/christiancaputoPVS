@@ -33,7 +33,7 @@ export function displayValue(field: string | null, value: string | null): string
   if (value == null || value === '') return P.dash;
   if (field === 'time_zone') return timeZoneDisplay(value);
   if (field === 'role') return ROLE_VALUE[value] ?? value;
-  // Round 4: an IM line's "no IM" value is check 14's "No IM: Owner covers" wording.
+  // Round 4: an IM line's "no IM" value is the Clinics badge wording (P.noImBadge).
   if (field === 'inventory_manager' && value === 'none') return P.noImBadge;
   // LAYOUT-020 item 3: the Status badge's labels; any other status value shows as stored.
   if (field === 'status' && value === 'active') return P.active;

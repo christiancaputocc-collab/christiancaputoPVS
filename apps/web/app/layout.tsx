@@ -19,7 +19,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: '[placeholder] PVS',
+  title: 'Pyrenees Veterinary Solutions',
   icons: { icon: [{ url: '/brand/favicon.svg', type: 'image/svg+xml' }] },
 };
 

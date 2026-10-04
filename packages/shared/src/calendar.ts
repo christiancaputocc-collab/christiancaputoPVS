@@ -4,9 +4,9 @@
  * clinic's today and first day come from the server (SITEMAP decisions 42 and 43), so nothing
  * here reads the device clock or time zone.
  *
- * BRAND's date format is still open (BRAND question 7). Until it's chosen, the display format is
- * the build's interim ISO display, and typed entry accepts ISO plus that display, nothing else
- * (LAYOUT-016 §4.2.1).
+ * Date format (owner, 2026-10-04; COPY-021 Rev 2 §6): dates are shown as "Oct 9, 2026" and typed
+ * as MM/DD/YYYY ("10/02/2026"). A typed field keeps MM/DD/YYYY after blur (COPY-021 §2, §10), so
+ * it matches the hint and fits the 10.5rem field.
  */
 export type IsoDate = string;
 
@@ -18,8 +18,8 @@ export interface DateParts {
 
 /**
  * The weekday header, Sunday first (owner, 2026-10-03 15:06 CT). LAYOUT-016 §4.2.2 gives the
- * cell as written: `<th scope="col" abbr="Sunday">Su</th>`. These are calendar names, like the
- * interim ISO date display, not placeholder copy: the spec carries no marker for them.
+ * cell as written: `<th scope="col" abbr="Sunday">Su</th>`. Calendar names (COPY-021 §7: fine as
+ * is).
  */
 export const WEEKDAYS: readonly { abbr: string; short: string }[] = [
   { abbr: 'Sunday', short: 'Su' },
@@ -29,6 +29,22 @@ export const WEEKDAYS: readonly { abbr: string; short: string }[] = [
   { abbr: 'Thursday', short: 'Th' },
   { abbr: 'Friday', short: 'Fr' },
   { abbr: 'Saturday', short: 'Sa' },
+];
+
+/** Three-letter month names for the display format ("Oct 9, 2026"; COPY-021 §6). */
+export const MONTHS_SHORT: readonly string[] = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
@@ -233,29 +249,47 @@ export type ParsedDate =
   { kind: 'ok'; date: IsoDate } | { kind: 'empty' } | { kind: 'unreadable' } | { kind: 'not_real' };
 
 /**
- * Reads a typed date. Accepted: ISO year-month-day (the interim display), with spaces at either
- * end, any of / - . , or spaces as the separator, and one-digit months and days. Refused: two-digit
- * years, other orders, words and times.
+ * Reads a typed date. Accepted: MM/DD/YYYY (the owner's typed format), and ISO year-month-day as
+ * before, with spaces at either end, any of / - . , or spaces as the separator, and one-digit
+ * months and days. A 4-digit year first means ISO; otherwise month comes first. Refused: two-digit
+ * years, day-first or other orders, words and times.
  */
 export function parseTypedDate(text: string): ParsedDate {
   const t = text.trim();
   if (!t) return { kind: 'empty' };
-  const m = /^(\d{4})[\s/.,-]+(\d{1,2})[\s/.,-]+(\d{1,2})$/.exec(t);
-  if (!m) return { kind: 'unreadable' };
-  const p = { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+  const sep = '[\\s/.,-]+';
+  const mdy = new RegExp(`^(\\d{1,2})${sep}(\\d{1,2})${sep}(\\d{4})$`).exec(t);
+  const ymd = new RegExp(`^(\\d{4})${sep}(\\d{1,2})${sep}(\\d{1,2})$`).exec(t);
+  const p = mdy
+    ? { y: Number(mdy[3]), m: Number(mdy[1]), d: Number(mdy[2]) }
+    : ymd
+      ? { y: Number(ymd[1]), m: Number(ymd[2]), d: Number(ymd[3]) }
+      : null;
+  if (!p) return { kind: 'unreadable' };
   if (!isRealDate(p)) return { kind: 'not_real' };
   return { kind: 'ok', date: isoFromParts(p) };
 }
 
-/** The display format: the build's interim ISO display until BRAND picks one. */
+/** The display format (owner, 2026-10-04): "Oct 9, 2026". */
 export function formatDisplayDate(iso: IsoDate): string {
-  return iso;
+  const p = partsOf(iso);
+  return `${MONTHS_SHORT[p.m - 1]} ${p.d}, ${p.y}`;
 }
 
-/** On blur: rewrite text that reads as exactly one real date; leave anything else as typed. */
+/** The typed format (owner, 2026-10-04): zero-padded MM/DD/YYYY, "10/02/2026". */
+export function formatTypedDate(iso: IsoDate): string {
+  const p = partsOf(iso);
+  return `${pad(p.m)}/${pad(p.d)}/${pad(p.y, 4)}`;
+}
+
+/**
+ * On blur: text that reads as exactly one real date is rewritten to zero-padded MM/DD/YYYY (never
+ * to the display format, which wouldn't fit the field; COPY-021 §2, §10). Anything else is left as
+ * typed.
+ */
 export function normalizeOnBlur(text: string): string {
   const r = parseTypedDate(text);
-  return r.kind === 'ok' ? formatDisplayDate(r.date) : text;
+  return r.kind === 'ok' ? formatTypedDate(r.date) : text;
 }
 
 export type DateProblem =
