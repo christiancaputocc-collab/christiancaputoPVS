@@ -2,23 +2,24 @@
 
 import { P } from '@pvs/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useBackdrop } from '@/lib/useBackdrop';
 import { closeOpenTooltip } from './RoleTag';
 import { Icon } from './ui';
 
 /** G4.4 modal dialog: focus to the title on open and trapped (native showModal), Esc and close
  * = Cancel, focus returns to the trigger.
  *
- * B1 (LAYOUT-017 §4.4, §4.6, §4.10 item 7): a confirmation with no input field closes from a
- * backdrop click or tap, as Cancel (`closeOnBackdrop`). Dialogs with inputs keep the backdrop
- * inert (the default). `alert` makes it a `role="alertdialog"` (the role-change and Deactivate
- * confirmations), described by `describedBy`. */
+ * B1 (check 64, BRIEF-008-addendum Round 3): a dialog with no input field closes from a backdrop
+ * click or tap, through `onClose` (the same handler as Esc and the close button; every Cancel
+ * button calls the same close). A dialog with any input field ignores the backdrop. Whether it has
+ * one is read from the DOM at the moment of the click (`lib/popup.ts`). `alert` makes it a
+ * `role="alertdialog"` (the role-change and Deactivate confirmations), described by `describedBy`. */
 export function Dialog({
   open,
   onClose,
   title,
   children,
   alert,
-  closeOnBackdrop,
   describedBy,
 }: {
   open: boolean;
@@ -26,12 +27,12 @@ export function Dialog({
   title: string;
   children: ReactNode;
   alert?: boolean;
-  closeOnBackdrop?: boolean;
   describedBy?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
+  const backdrop = useBackdrop(ref, onClose);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -52,20 +53,8 @@ export function Dialog({
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        // A click on the ::backdrop targets the <dialog> itself, outside its box.
-        if (!closeOnBackdrop || e.target !== ref.current) return;
-        const r = ref.current.getBoundingClientRect();
-        const inside =
-          e.clientX >= r.left &&
-          e.clientX <= r.right &&
-          e.clientY >= r.top &&
-          e.clientY <= r.bottom;
-        if (!inside) {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
+      onPointerDown={backdrop.onPointerDown}
+      onClick={backdrop.onClick}
     >
       {open ? (
         <>

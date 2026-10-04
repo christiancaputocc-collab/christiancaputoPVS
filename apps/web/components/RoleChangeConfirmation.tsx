@@ -41,7 +41,6 @@ export function RoleChangeConfirmation({
       onClose={onCancel}
       title={P.roleChangeTitle(name)}
       alert
-      closeOnBackdrop
       describedBy={listId}
     >
       {open && newRole ? (

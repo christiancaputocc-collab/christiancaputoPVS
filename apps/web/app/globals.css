@@ -202,8 +202,33 @@ a:hover {
   border: 1px solid var(--color-neutral-300);
   cursor: default;
 }
+/* Busy (BRAND "Primary button states" and "Destructive button states", Busy rows; LAYOUT-009
+   G4.1): the button keeps its rest fill and white label with the busy label, never the disabled
+   grey. It is aria-disabled while busy (can't be pressed again), so these rules come after the
+   disabled rule and win on specificity; hover and pressed don't change it either. */
 .btn[aria-busy='true'] {
   cursor: progress;
+}
+.btn-primary[aria-busy='true'],
+.btn-primary[aria-busy='true']:hover,
+.btn-primary[aria-busy='true']:active {
+  background: var(--color-action-primary);
+  color: var(--color-text-inverse);
+  border: 1px solid transparent;
+}
+.btn-destructive[aria-busy='true'],
+.btn-destructive[aria-busy='true']:hover,
+.btn-destructive[aria-busy='true']:active {
+  background: var(--color-action-destructive);
+  color: var(--color-text-inverse);
+  border: 1px solid transparent;
+}
+.btn-secondary[aria-busy='true'],
+.btn-secondary[aria-busy='true']:hover,
+.btn-secondary[aria-busy='true']:active {
+  background: var(--color-surface-base);
+  color: var(--color-brand-teal-700);
+  border: 2px solid var(--color-brand-teal-700);
 }
 .btn-full {
   width: 100%;

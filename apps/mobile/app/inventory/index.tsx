@@ -268,7 +268,9 @@ function InventoryForClinic() {
           )}
         </>
       )}
-      <Sheet visible={sheet} onClose={() => setSheet(false)} title={P.filters}>
+      {/* B1: Location and Product group are radio groups (input fields), so a tap above the
+          sheet or a drag doesn't throw the draft choice away; close, back and Clear still work. */}
+      <Sheet visible={sheet} onClose={() => setSheet(false)} title={P.filters} hasInputs>
         <Text style={type('small', 600)}>{P.location}</Text>
         <Choice
           label={P.all}

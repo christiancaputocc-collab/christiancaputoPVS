@@ -766,10 +766,9 @@ export function UsersClient({
           key={k}
           open={open?.kind === k}
           onClose={() => setOpen(target ? { kind: 'manage', id: target.id } : null)}
-          // §4.6: the IM's Deactivate confirmation is an alertdialog with no input, so the
-          // backdrop cancels it (B1). Reactivate has the role input: its backdrop does nothing.
+          // §4.6: the IM's Deactivate confirmation is an alertdialog. B1 is decided by Dialog:
+          // Deactivate and Delete have no input (backdrop = Cancel); Reactivate has the role input.
           alert={k === 'deactivate' && !!im && target?.id === im.id}
-          closeOnBackdrop={k === 'deactivate' && !!im && target?.id === im.id}
           title={
             target
               ? k === 'deactivate'

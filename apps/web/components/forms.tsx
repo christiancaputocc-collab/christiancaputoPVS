@@ -6,6 +6,7 @@ import {
   useActionState,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -341,6 +342,12 @@ export function Toggle({
   );
 }
 
+/**
+ * G4.1 submit button. Busy (BRAND Busy rows, LAYOUT-009 G4.1): the rest fill and white label stay
+ * (no disabled grey, no spinner), the label becomes the busy label, `aria-busy` and
+ * `aria-disabled` are set so it can't be pressed again while keeping focus, its width doesn't
+ * shrink, and the busy label is announced through a status region.
+ */
 export function SubmitButton({
   children,
   pending,
@@ -352,18 +359,37 @@ export function SubmitButton({
   kind?: 'primary' | 'destructive' | 'secondary';
   full?: boolean;
 }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const restWidth = useRef(0);
+  useLayoutEffect(() => {
+    // G4.1 "fixed width": measured at rest, and held as a minimum while busy, so the busy label
+    // can't make the button narrower. Written to the DOM after layout, never read during render.
+    const el = ref.current;
+    if (!el) return;
+    if (pending) el.style.minWidth = restWidth.current ? `${restWidth.current}px` : '';
+    else {
+      el.style.minWidth = '';
+      restWidth.current = el.offsetWidth;
+    }
+  });
   return (
-    <button
-      type="submit"
-      className={`btn btn-${kind}${full ? ' btn-full' : ''}`}
-      aria-busy={pending || undefined}
-      aria-disabled={pending || undefined}
-      onClick={(e) => {
-        if (pending) e.preventDefault();
-      }}
-    >
-      {pending ? P.saving : children}
-    </button>
+    <>
+      <button
+        ref={ref}
+        type="submit"
+        className={`btn btn-${kind}${full ? ' btn-full' : ''}`}
+        aria-busy={pending || undefined}
+        aria-disabled={pending || undefined}
+        onClick={(e) => {
+          if (pending) e.preventDefault();
+        }}
+      >
+        {pending ? P.saving : children}
+      </button>
+      <span role="status" className="visually-hidden">
+        {pending ? P.saving : ''}
+      </span>
+    </>
   );
 }
 
