@@ -357,11 +357,14 @@ export function SubmitButton({
   pending,
   kind = 'primary',
   full,
+  busyLabel = P.saving,
 }: {
   children: ReactNode;
   pending: boolean;
   kind?: 'primary' | 'destructive' | 'secondary';
   full?: boolean;
+  /** The label while busy (default "Saving…"). */
+  busyLabel?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const restWidth = useRef(0);
@@ -388,10 +391,10 @@ export function SubmitButton({
           if (pending) e.preventDefault();
         }}
       >
-        {pending ? P.saving : children}
+        {pending ? busyLabel : children}
       </button>
       <span role="status" className="visually-hidden">
-        {pending ? P.saving : ''}
+        {pending ? busyLabel : ''}
       </span>
     </>
   );

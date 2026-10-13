@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(53);
+select plan(56);
 
 -- Act as a seeded account: sets the JWT claims PostgREST would set, then becomes `authenticated`.
 create function pg_temp.act_as(p_email text) returns void language plpgsql as $$
@@ -12,7 +12,11 @@ declare v uuid;
 begin
   execute 'reset role';
   select id into v from auth.users where email = p_email;
-  perform set_config('request.jwt.claims', json_build_object('sub', v, 'role', 'authenticated')::text, true);
+  -- QA-023 4: RLS needs a live session, so this signs in for real (a session row, as GoTrue makes;
+  -- the account id doubles as its session id). A reset that ends sessions is a fresh sign-in here.
+  insert into auth.sessions (id, user_id, created_at, updated_at) values (v, v, clock_timestamp(), clock_timestamp())
+    on conflict (id) do nothing;
+  perform set_config('request.jwt.claims', json_build_object('sub', v, 'role', 'authenticated', 'session_id', v)::text, true);
   perform set_config('request.jwt.claim.sub', v::text, true);
   execute 'set local role authenticated';
 end;
@@ -87,21 +91,43 @@ select is((select count(*) from public.audit_log where action = 'account_added' 
 select throws_ok($$ select private.check_password('short') $$, '22023', 'pvs:password_too_short', 'under 12 characters is refused');
 select lives_ok($$ select private.check_password(repeat('a', 64)) $$, '64 ASCII characters are accepted');
 select throws_ok($$ select private.check_password(repeat('a', 65)) $$, '22023', 'pvs:password_too_long', '65 characters are refused');
-select lives_ok($$ select private.check_password(repeat('é', 36)) $$, '36 accented letters (72 bytes) are accepted');
-select throws_ok($$ select private.check_password(repeat('é', 37)) $$, '22023', 'pvs:password_too_long_to_store', '37 accented letters (74 bytes) are refused, not truncated');
-select throws_ok($$ select private.check_password(repeat(U&'\+01F600', 19)) $$, '22023', 'pvs:password_too_long_to_store', '19 emoji (76 bytes, 19 characters) are refused');
+-- PVS-023 owner decision (2026-10-12 12:30 CT): printable ASCII only, so 36 accented letters (72 bytes)
+-- are now refused with their own code (this used to be accepted).
+select throws_ok($$ select private.check_password(repeat('é', 36)) $$, '22023', 'pvs:password_characters', '36 accented letters (72 bytes) are refused: printable ASCII only');
+-- PVS-023b (COPY-023b §2): characters are checked before length and the F30 storage error is
+-- retired (ASCII only: 64 characters is at most 64 bytes).
+select throws_ok($$ select private.check_password(repeat('é', 37)) $$, '22023', 'pvs:password_characters', '37 accented letters are a character problem');
+select throws_ok($$ select private.check_password(repeat(U&'\+01F600', 19)) $$, '22023', 'pvs:password_characters', '19 emoji are a character problem');
 
 -- ------------------------------------------------------------------ forced change and the hook (checks 6, 49–52)
 select pg_temp.act_as('new-tech@clinic-a.pvs.test');
 select is((select count(*) from public.inventory_rows)::int, 0, 'an account on its temporary password reads no data until it changes it');
+-- PVS-023 R9: the change needs a session that started after the temporary password was set, so
+-- this test signs in for real (a session row, as Supabase Auth makes one) before trying.
+reset role;
+insert into auth.sessions (id, user_id, created_at, updated_at)
+  values ('5e550000-0000-4000-8000-000000000001', (select id from auth.users where email = 'new-tech@clinic-a.pvs.test'), now(), now());
+select pg_temp.act_as('new-tech@clinic-a.pvs.test');
+select set_config('request.jwt.claims', json_build_object('sub', (select id from public.accounts where email = 'new-tech@clinic-a.pvs.test'), 'role', 'authenticated', 'session_id', '5e550000-0000-4000-8000-000000000001')::text, true);
 select throws_ok($$ select public.change_temporary_password('pvs-temp-password-1') $$, '22023', 'pvs:password_same_as_temporary', 'the new password cannot be the temporary one');
 reset role;
 select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'former-vet@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error' ->> 'http_code',
   '403', 'the hook refuses a deactivated account');
 select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error' ->> 'http_code',
   '403', 'the hook refuses a temporary password older than 7 days');
-select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'recovery')) -> 'error',
-  null, 'the hook lets a reset-link session through (F21, check 52)');
+-- QA re-test N1: GoTrue v2.197 sends amr 'otp' for a reset-link sign-in (not 'recovery'), and sets
+-- recovery_sent_at when the reset email goes out. The test mirrors that.
+update auth.users set recovery_sent_at = null where email = 'expired-temp@clinic-a.pvs.test';
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'otp')) -> 'error' ->> 'http_code',
+  '403', 'an email-code sign-in with no reset email sent is refused for an expired temporary password');
+update auth.users set recovery_sent_at = now() - interval '2 hours' where email = 'expired-temp@clinic-a.pvs.test';
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'otp')) -> 'error' ->> 'http_code',
+  '403', 'a reset email older than the 1-hour link lifetime does not count');
+update auth.users set recovery_sent_at = now() - interval '2 minutes' where email = 'expired-temp@clinic-a.pvs.test';
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'otp')) -> 'error',
+  null, 'the hook lets a reset-link session through (F21, check 52): amr otp after a recent reset email');
+select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'expired-temp@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error' ->> 'http_code',
+  '403', 'a recent reset email does not let a password sign-in through');
 select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'new-tech@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error',
   null, 'the hook lets a fresh temporary password through (forced change happens next)');
 select is(public.pvs_access_token_hook(jsonb_build_object('user_id', (select id from auth.users where email = 'im@clinic-a.pvs.test'), 'claims', '{}'::jsonb, 'authentication_method', 'password')) -> 'error',

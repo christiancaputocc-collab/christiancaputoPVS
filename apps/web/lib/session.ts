@@ -41,6 +41,8 @@ export async function requireShell(): Promise<ShellContext> {
     session,
     clinic: clinic!,
     role: session.role,
-    canSwitch: session.role === 'owner' && session.clinics.length > 1,
+    // PVS-027 (owner 16:20 CT): the Owner always gets the switcher, even with one clinic, because
+    // Add clinic lives there.
+    canSwitch: session.role === 'owner',
   };
 }

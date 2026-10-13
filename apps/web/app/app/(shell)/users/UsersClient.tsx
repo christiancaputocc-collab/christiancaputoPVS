@@ -3,6 +3,7 @@
 import {
   accountListView,
   activeFilterCount,
+  checkNewPassword,
   DEFAULT_ACCOUNT_SORT,
   formatDateTimeInZone,
   hasCountPermissionToggle,
@@ -37,6 +38,7 @@ import { newRoleLines, RoleChangeConfirmation } from '@/components/RoleChangeCon
 import { RoleRadioGroup } from '@/components/RoleRadioGroup';
 import { RoleTag } from '@/components/RoleTag';
 import { Sheet } from '@/components/Sheet';
+import { AccountHistory } from './AccountHistory';
 import { Badge, Banner, EmptyPanel, Icon } from '@/components/ui';
 import { scrollRegionProps, splitEmail, useOverflowsX } from '@/lib/tableLayout';
 import {
@@ -115,6 +117,18 @@ function ManageCell({ a, canManage, onManage }: { a: AccountRow } & Omit<RowProp
     </button>
   ) : (
     <span className="font-caption muted">{P.managedByOwner}</span>
+  );
+}
+
+/** PVS-027: the name opens Manage (with its Account history), only where Manage is allowed;
+ * otherwise it stays plain text. */
+function NameText({ a, canManage, onManage }: { a: AccountRow } & Omit<RowProps, 'tooltip'>) {
+  return canManage(a) ? (
+    <button type="button" className="link-button" onClick={() => onManage(a)}>
+      {a.name}
+    </button>
+  ) : (
+    a.name
   );
 }
 
@@ -210,7 +224,9 @@ function AccountsTable({
           ) : (
             rows.map((a) => (
               <tr key={a.id}>
-                <th scope="row">{a.name}</th>
+                <th scope="row">
+                  <NameText a={a} canManage={rp.canManage} onManage={rp.onManage} />
+                </th>
                 <td className="login-email">
                   <LoginEmail email={a.email} />
                 </td>
@@ -249,7 +265,9 @@ function AccountCards({
     <ul className="card-list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {rows.map((a) => (
         <li key={a.id} className="card account-card">
-          <p className="account-card-name">{a.name}</p>
+          <p className="account-card-name">
+            <NameText a={a} canManage={rp.canManage} onManage={rp.onManage} />
+          </p>
           <dl className="account-card-list">
             <dt>{P.col.loginEmail}</dt>
             <dd>{a.email}</dd>
@@ -810,6 +828,7 @@ export function UsersClient({
               <ReactivateForm
                 a={target}
                 viewerRole={viewerRole}
+                viewerName={viewerName}
                 im={im}
                 clinicName={clinicName}
                 onDone={done}
@@ -973,10 +992,10 @@ function ManageForm({
   // A deactivated account's Veterinarian is read-only text, like Role (owner, 10:47 CT).
   const showVetToggle = fields.vetToggle && !changed;
   const showCount = fields.countToggle && !changed;
+  // BRIEF-023 R1–R2: offered whether or not the person chose their own password. The Owner for
+  // any account but their own; the IM for SM, T-, T+ and Vet. A deactivated account shows the
+  // status line only (T20); its password is set in Reactivate (R6).
   const showTemp =
-    a.must_change_password &&
-    a.status === 'active' &&
-    a.temp_password_set_at &&
     a.id !== viewerId &&
     (isOwner
       ? a.role !== 'owner'
@@ -995,166 +1014,180 @@ function ManageForm({
   };
 
   return (
-    <form onSubmit={submitMain} className="form-stack" noValidate>
-      {state.banner && !confirm ? <Banner kind="error" title={state.banner} /> : null}
-      <input type="hidden" name="account_id" value={a.id} />
-      <input type="hidden" name="account_name" value={a.name} />
-      {/* §4.9 item 9: the role the dialog opened with; a stale one is refused. */}
-      <input type="hidden" name="expected_role" value={a.role} />
-      <input type="hidden" name="was_active_im" value={wasActiveIm ? 'yes' : 'no'} />
-      {roleMode === 'read_only' ? (
-        // A deactivated account: the recorded role as text (LAYOUT-009 G4.2 read-only); it is
-        // chosen again only in Reactivate (§4.7). No role is sent, so Save never changes it.
-        <>
-          <div className="field">
-            <span className="label">{P.role}</span>
-            <span>{P.roleOption(a.role)}</span>
-          </div>
-          <input type="hidden" name="role" value="" />
-        </>
-      ) : roleMode === 'editable' ? (
-        <>
-          <RoleRadioGroup
-            name="role"
-            label={P.role}
-            choices={choices}
-            value={role}
-            onChange={setRole}
-            imName={im?.name}
-            error={errors.role}
-            disabled={pending}
-            fieldId="field-role"
-          />
-          {changed && hasCountPermissionToggle(a.role) && a.count_permission ? (
-            <Banner kind="info" title={P.countWillTurnOff} />
-          ) : null}
-          {changed && role === 'veterinarian' ? (
-            <p className="font-small muted">{P.vetFixedYes}</p>
-          ) : null}
-          {changed && role === 'inventory_manager' ? (
-            <p className="font-small muted">
-              {a.role === 'veterinarian' ? P.vetStartsYes : P.vetStartsNo}
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <input type="hidden" name="role" value="" />
-      )}
-      <div className="field">
-        <span className="label">{P.veterinarian}</span>
-        {showVetToggle ? (
-          <div>
-            <Toggle
-              label={`${P.veterinarian}: ${a.name}`}
-              checked={vet}
-              onChange={setVet}
-              name="is_vet"
-            />
-          </div>
-        ) : a.role === 'veterinarian' || (changed && role === 'veterinarian') ? (
-          <span>{P.yes}</span>
-        ) : a.role === 'owner' || a.role === 'inventory_manager' ? (
-          <span>{a.is_vet ? P.yes : P.no}</span>
-        ) : (
-          <span>{P.dash}</span>
-        )}
-      </div>
-      {!showVetToggle ? <input type="hidden" name="is_vet" value="" /> : null}
-      {showCount ? (
-        <div className="field">
-          <span className="label">{P.countPermission}</span>
-          <div>
-            <Toggle
-              label={`${P.countPermission}: ${a.name}`}
-              checked={count}
-              onChange={setCount}
-              name="count_permission"
-              describedBy={countHelpId}
-            />
-          </div>
-          <p className="help" id={countHelpId}>
-            {P.countPermissionHelp}
-          </p>
-        </div>
-      ) : (
-        <input type="hidden" name="count_permission" value="" />
-      )}
-      {showTemp && a.temp_password_set_at ? (
-        <div className="field">
-          <span className="label">{P.temporaryPasswordSection}</span>
-          <p className="font-small muted">
-            {tempExpired
-              ? P.tempStatusExpired(formatDateTimeInZone(a.temp_password_set_at, timeZone))
-              : P.tempStatusValid(
-                  formatDateTimeInZone(a.temp_password_set_at, timeZone),
-                  formatDateTimeInZone(
-                    temporaryPasswordValidUntil(a.temp_password_set_at).toISOString(),
-                    timeZone,
-                  ),
-                )}
-          </p>
-          <div>
-            <button type="button" className="btn btn-secondary" onClick={() => onOpen('temp')}>
-              <Icon name="key-round" />
-              {P.setNewTemporaryPassword}
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {!ownRow ? (
-        <>
-          <hr className="divider" />
-          <div className="field">
-            <span className="label">{P.accountStatus}</span>
-            <div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => onOpen(a.status === 'active' ? 'deactivate' : 'reactivate')}
-              >
-                {a.status === 'active' ? P.deactivate : P.reactivate}
-              </button>
+    <>
+      <form onSubmit={submitMain} className="form-stack" noValidate>
+        {state.banner && !confirm ? <Banner kind="error" title={state.banner} /> : null}
+        <input type="hidden" name="account_id" value={a.id} />
+        <input type="hidden" name="account_name" value={a.name} />
+        {/* §4.9 item 9: the role the dialog opened with; a stale one is refused. */}
+        <input type="hidden" name="expected_role" value={a.role} />
+        <input type="hidden" name="was_active_im" value={wasActiveIm ? 'yes' : 'no'} />
+        {roleMode === 'read_only' ? (
+          // A deactivated account: the recorded role as text (LAYOUT-009 G4.2 read-only); it is
+          // chosen again only in Reactivate (§4.7). No role is sent, so Save never changes it.
+          <>
+            <div className="field">
+              <span className="label">{P.role}</span>
+              <span>{P.roleOption(a.role)}</span>
             </div>
-            {!a.has_records ? (
+            <input type="hidden" name="role" value="" />
+          </>
+        ) : roleMode === 'editable' ? (
+          <>
+            <RoleRadioGroup
+              name="role"
+              label={P.role}
+              choices={choices}
+              value={role}
+              onChange={setRole}
+              imName={im?.name}
+              error={errors.role}
+              disabled={pending}
+              fieldId="field-role"
+            />
+            {changed && hasCountPermissionToggle(a.role) && a.count_permission ? (
+              <Banner kind="info" title={P.countWillTurnOff} />
+            ) : null}
+            {changed && role === 'veterinarian' ? (
+              <p className="font-small muted">{P.vetFixedYes}</p>
+            ) : null}
+            {changed && role === 'inventory_manager' ? (
+              <p className="font-small muted">
+                {a.role === 'veterinarian' ? P.vetStartsYes : P.vetStartsNo}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <input type="hidden" name="role" value="" />
+        )}
+        <div className="field">
+          <span className="label">{P.veterinarian}</span>
+          {showVetToggle ? (
+            <div>
+              <Toggle
+                label={`${P.veterinarian}: ${a.name}`}
+                checked={vet}
+                onChange={setVet}
+                name="is_vet"
+              />
+            </div>
+          ) : a.role === 'veterinarian' || (changed && role === 'veterinarian') ? (
+            <span>{P.yes}</span>
+          ) : a.role === 'owner' || a.role === 'inventory_manager' ? (
+            <span>{a.is_vet ? P.yes : P.no}</span>
+          ) : (
+            <span>{P.dash}</span>
+          )}
+        </div>
+        {!showVetToggle ? <input type="hidden" name="is_vet" value="" /> : null}
+        {showCount ? (
+          <div className="field">
+            <span className="label">{P.countPermission}</span>
+            <div>
+              <Toggle
+                label={`${P.countPermission}: ${a.name}`}
+                checked={count}
+                onChange={setCount}
+                name="count_permission"
+                describedBy={countHelpId}
+              />
+            </div>
+            <p className="help" id={countHelpId}>
+              {P.countPermissionHelp}
+            </p>
+          </div>
+        ) : (
+          <input type="hidden" name="count_permission" value="" />
+        )}
+        {showTemp ? (
+          <div className="field">
+            <span className="label">{P.temporaryPasswordSection}</span>
+            <p className="font-small muted">
+              {a.status !== 'active'
+                ? P.tempStatusDeactivated
+                : a.must_change_password && a.temp_password_set_at
+                  ? tempExpired
+                    ? P.tempStatusExpired(formatDateTimeInZone(a.temp_password_set_at, timeZone))
+                    : P.tempStatusValid(
+                        formatDateTimeInZone(a.temp_password_set_at, timeZone),
+                        formatDateTimeInZone(
+                          temporaryPasswordValidUntil(a.temp_password_set_at).toISOString(),
+                          timeZone,
+                        ),
+                      )
+                  : P.tempStatusOwn}
+            </p>
+            {a.status === 'active' ? (
               <div>
                 <button
                   type="button"
-                  className="btn btn-destructive"
-                  onClick={() => onOpen('delete')}
+                  className="btn btn-secondary temp-password-btn"
+                  onClick={() => onOpen('temp')}
                 >
-                  {P.deleteAccount}
+                  <Icon name="key-round" />
+                  {P.setNewTemporaryPassword}
                 </button>
               </div>
-            ) : (
-              <p className="font-small muted">{P.hasRecords}</p>
-            )}
+            ) : null}
           </div>
-        </>
-      ) : null}
-      <RoleChangeConfirmation
-        open={confirm}
-        name={a.name}
-        newRole={changed ? role : null}
-        clinicName={clinicName}
-        banner={confirm ? state.banner : undefined}
-        pending={pending}
-        onCancel={() => {
-          setConfirm(false);
-          // Back to Manage with the new role still checked; focus to Save changes (§4.4).
-          window.setTimeout(
-            () => saveRef.current?.querySelector<HTMLElement>('button[type=submit]')?.focus(),
-            0,
-          );
-        }}
-      />
-      <p className="font-small muted">{P.auditNoteAccount}</p>
-      <div className="dialog-actions" ref={saveRef}>
-        {/* Nothing editable (a deactivated account): no Save, only Cancel and close, as in the
+        ) : null}
+        {!ownRow ? (
+          <>
+            <hr className="divider" />
+            <div className="field">
+              <span className="label">{P.accountStatus}</span>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onOpen(a.status === 'active' ? 'deactivate' : 'reactivate')}
+                >
+                  {a.status === 'active' ? P.deactivate : P.reactivate}
+                </button>
+              </div>
+              {!a.has_records ? (
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-destructive"
+                    onClick={() => onOpen('delete')}
+                  >
+                    {P.deleteAccount}
+                  </button>
+                </div>
+              ) : (
+                <p className="font-small muted">{P.hasRecords}</p>
+              )}
+            </div>
+          </>
+        ) : null}
+        <RoleChangeConfirmation
+          open={confirm}
+          name={a.name}
+          newRole={changed ? role : null}
+          clinicName={clinicName}
+          banner={confirm ? state.banner : undefined}
+          pending={pending}
+          onCancel={() => {
+            setConfirm(false);
+            // Back to Manage with the new role still checked; focus to Save changes (§4.4).
+            window.setTimeout(
+              () => saveRef.current?.querySelector<HTMLElement>('button[type=submit]')?.focus(),
+              0,
+            );
+          }}
+        />
+        <p className="font-small muted">{P.auditNoteAccount}</p>
+        <div className="dialog-actions" ref={saveRef}>
+          {/* Nothing editable (a deactivated account): no Save, only Cancel and close, as in the
             LAYOUT-009 S2 switcher. */}
-        {fields.canSave ? <SubmitButton pending={pending}>{P.saveChanges}</SubmitButton> : null}
-        <CancelButton onClick={onCancel} />
-      </div>
-    </form>
+          {fields.canSave ? <SubmitButton pending={pending}>{P.saveChanges}</SubmitButton> : null}
+          <CancelButton onClick={onCancel} />
+        </div>
+      </form>
+      {/* LAYOUT-027b: read-only, so outside the form; collapsed on every open of Manage. */}
+      <AccountHistory initial={null} timeZone={timeZone} account={a.id} />
+    </>
   );
 }
 
@@ -1166,6 +1199,7 @@ function ManageForm({
 function ReactivateForm({
   a,
   viewerRole,
+  viewerName,
   im,
   clinicName,
   onDone,
@@ -1173,6 +1207,7 @@ function ReactivateForm({
 }: {
   a: AccountRow;
   viewerRole: Role;
+  viewerName: string;
   im: ActiveIm | null;
   clinicName: string;
   onDone: (m: string) => void;
@@ -1180,6 +1215,8 @@ function ReactivateForm({
 }) {
   const [state, onSubmit, pending] = useFormAction<ActionState>(accountStatus, {});
   const [role, setRole] = useState<Role | null>(null);
+  // BRIEF-023 R6: the temporary password is required with the role.
+  const [pwProblem, setPwProblem] = useState<ReturnType<typeof checkNewPassword>>(null);
   const [missing, setMissing] = useState(0);
   useEffect(() => {
     if (state.done && state.success) onDone(state.success);
@@ -1206,6 +1243,10 @@ function ReactivateForm({
         : P.reactivateIntro.iii(a.name);
   const groupError =
     (missing > 0 && !chosen) || state.errors?.role ? P.chooseRoleFor(a.name) : undefined;
+  const pwError = pwProblem ? P[pwProblem] : state.errors?.temporary_password;
+  const summaryErrors: Record<string, string> = {};
+  if (groupError) summaryErrors.role = groupError;
+  if (pwError) summaryErrors.temporary_password = pwError;
   const lines: string[] =
     chosen === 'inventory_manager'
       ? [
@@ -1223,8 +1264,11 @@ function ReactivateForm({
   return (
     <form
       onSubmit={(e) => {
-        if (!chosen) {
-          // G4.2: nothing is sent; the summary takes focus and the group shows its error.
+        // G4.2: one press shows every problem (role, then password); nothing is sent.
+        const typed = new FormData(e.currentTarget).get('temporary_password');
+        const problem = checkNewPassword(typeof typed === 'string' ? typed : '');
+        setPwProblem(problem);
+        if (!chosen || problem) {
           e.preventDefault();
           if (!pending) setMissing((n) => n + 1);
           return;
@@ -1235,9 +1279,9 @@ function ReactivateForm({
       noValidate
     >
       <ErrorSummary
-        errors={groupError ? { role: groupError } : {}}
-        labels={{ role: P.chooseRoleToReactivate(a.name) }}
-        order={['role']}
+        errors={summaryErrors}
+        labels={{ role: P.chooseRoleToReactivate(a.name), temporary_password: P.temporaryPassword }}
+        order={['role', 'temporary_password']}
         focusKey={missing + (state.stamp ?? 0)}
       />
       {state.banner ? <Banner kind="error" title={state.banner} focus /> : null}
@@ -1245,7 +1289,6 @@ function ReactivateForm({
       <input type="hidden" name="account_id" value={a.id} />
       <input type="hidden" name="account_name" value={a.name} />
       <p>{intro}</p>
-      <p>{P.reactivateLine}</p>
       <RoleRadioGroup
         name="role"
         label={P.roleAfterReactivating}
@@ -1261,7 +1304,16 @@ function ReactivateForm({
       {lines.map((l) => (
         <PreviewLine key={l}>{l}</PreviewLine>
       ))}
-      <p className="font-small muted">{P.auditNoteAccount}</p>
+      {/* LAYOUT-023-024: role lines, then T13, the password field and the audit line. */}
+      <p>{P.reactivateLine}</p>
+      <PasswordField
+        name="temporary_password"
+        label={P.temporaryPassword}
+        help={P.helpNewTemporaryPassword}
+        autoComplete="new-password"
+        error={pwError}
+      />
+      <p className="font-small muted">{P.reactivateAudit(viewerName, a.name)}</p>
       <div className="dialog-actions stack-actions">
         <button
           type="submit"
@@ -1298,7 +1350,8 @@ function TempPasswordForm({
     <form onSubmit={onSubmit} className="form-stack" noValidate>
       <ErrorSummary errors={errors} order={['temporary_password']} />
       {state.banner ? <Banner kind="error" title={state.banner} /> : null}
-      <p>{P.setTempLine}</p>
+      {/* T7 while on a temporary password; T8 once they chose their own. */}
+      <p>{a.must_change_password ? P.setTempLine : P.setTempLineOwn}</p>
       <input type="hidden" name="account_id" value={a.id} />
       <input type="hidden" name="account_name" value={a.name} />
       <PasswordField
@@ -1308,7 +1361,7 @@ function TempPasswordForm({
         autoComplete="new-password"
         error={errors.temporary_password}
       />
-      <p className="font-small muted">{P.setTempAudit(viewerName)}</p>
+      <p className="font-small muted">{P.setTempAudit(viewerName, a.name)}</p>
       <div className="dialog-actions">
         <SubmitButton pending={pending}>{P.setTempButton}</SubmitButton>
         <CancelButton onClick={onCancel} />

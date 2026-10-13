@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   addableRoles,
+  checkExistingPassword,
   checkNewPassword,
   cleanDea,
   filterInventory,
   formatDate,
   formatDateTimeInZone,
   isDeaShape,
+  isPrintableAscii,
+  normalizeProductGroup,
+  PRODUCT_GROUPS,
   passwordByteLength,
   screensFor,
   sortInventory,
@@ -31,13 +35,54 @@ describe('password rule (checks 53, 54; F22, F30)', () => {
   it('refuses empty', () => {
     expect(checkNewPassword('')).toBe('password_empty');
   });
-  it('refuses 64 characters or fewer that are over 72 UTF-8 bytes (F30)', () => {
-    const emoji = '🐾'.repeat(19); // 19 code points, 76 bytes
-    expect(passwordByteLength(emoji)).toBe(76);
-    expect(checkNewPassword(emoji)).toBe('password_too_long_to_store');
-    const accented = 'é'.repeat(36); // 36 code points, 72 bytes: allowed
-    expect(checkNewPassword(accented)).toBeNull();
-    expect(checkNewPassword('é'.repeat(37))).toBe('password_too_long_to_store');
+  it('reports characters before length (COPY-023b §2: F30 retired, no grandfathering)', () => {
+    expect(checkNewPassword('🐾'.repeat(19))).toBe('password_characters');
+    expect(checkNewPassword('é'.repeat(36))).toBe('password_characters');
+    expect(checkNewPassword('Café-morning')).toBe('password_characters'); // not "too short"
+    expect(checkNewPassword('Café-morning-2026')).toBe('password_characters');
+    expect(passwordByteLength('a'.repeat(64))).toBe(64); // ASCII: never over bcrypt's 72 bytes
+  });
+  it('accepts printable ASCII only (0x20–0x7E), owner 2026-10-12 12:30 CT', () => {
+    expect(isPrintableAscii(' !~azAZ09')).toBe(true);
+    expect(checkNewPassword('a b!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~')).toBeNull();
+    expect(checkNewPassword('Pässwörd-öne-2026')).toBe('password_characters');
+    expect(checkNewPassword('pvs-password-🐾')).toBe('password_characters');
+    expect(checkNewPassword('pvs\tpassword-12')).toBe('password_characters');
+    expect(checkNewPassword('pvs-password\u00a0x')).toBe('password_characters');
+    expect(checkNewPassword('short')).toBe('password_too_short');
+  });
+  it('checks an existing password for characters only (B2: sign-in, Current password)', () => {
+    expect(checkExistingPassword('short')).toBeNull(); // no length check
+    expect(checkExistingPassword('pvs-test-password')).toBeNull();
+    expect(checkExistingPassword('Café')).toBe('password_characters_check');
+    expect(P.password_characters_check).toBe(
+      'Passwords don’t use emoji or letters like é. Check what you typed',
+    );
+    expect(P.password_characters).toBe(
+      'Use plain letters, numbers and symbols like ! or #, not emoji or letters like é',
+    );
+  });
+});
+
+describe('product groups (PVS-024)', () => {
+  it('lists the four groups in order with their names', () => {
+    expect([...PRODUCT_GROUPS]).toEqual([
+      'not_medication',
+      'perishables',
+      'non_controlled_drug',
+      'controlled_drug',
+    ]);
+    expect(PRODUCT_GROUPS.map((g) => P.productGroups[g])).toEqual([
+      'Supplies',
+      'Perishables',
+      'Drug',
+      'Controlled drug',
+    ]);
+  });
+  it('ignores an unknown group in the address', () => {
+    expect(normalizeProductGroup('perishables')).toBe('perishables');
+    expect(normalizeProductGroup('bogus')).toBeNull();
+    expect(normalizeProductGroup(null)).toBeNull();
   });
 });
 
@@ -84,7 +129,7 @@ describe('roles (checks 16, 19, 27, 31, 57)', () => {
   it('nav per role', () => {
     expect(screensFor('staff_member')).toEqual(['inventory']);
     expect(screensFor('inventory_manager')).toEqual(['inventory', 'users', 'settings']);
-    expect(screensFor('owner')).toEqual(['inventory', 'users', 'settings', 'clinics']);
+    expect(screensFor('owner')).toEqual(['inventory', 'users', 'settings']);
   });
   it('adding an IM needs a yes/no answer with no default', () => {
     const base = {

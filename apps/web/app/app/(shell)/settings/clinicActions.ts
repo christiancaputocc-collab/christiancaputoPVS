@@ -9,6 +9,8 @@ import {
   type Role,
 } from '@pvs/shared';
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { CLINIC_COOKIE } from '@/lib/env';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
 import type { ActionState } from '../users/actions';
@@ -23,7 +25,7 @@ function refusal(error: { message: string }): ActionState {
 }
 
 export async function addClinic(_p: ActionState, f: FormData): Promise<ActionState> {
-  await requireShell();
+  const { clinic } = await requireShell();
   const r = validateClinicFields({
     name: s(f, 'name'),
     address: s(f, 'address'),
@@ -40,26 +42,31 @@ export async function addClinic(_p: ActionState, f: FormData): Promise<ActionSta
     p_warning_window_days: r.value.warning_window_days,
     p_time_zone: r.value.time_zone,
   });
+  if (!error) {
+    // PVS-027: a one-clinic Owner has no chosen clinic yet (it's picked for them). Pin the current
+    // one, so the second clinic doesn't send them to Choose a clinic and lose the success message.
+    (await cookies()).set(CLINIC_COOKIE, clinic.id, { httpOnly: true, sameSite: 'lax', path: '/' });
+  }
   revalidatePath('/app', 'layout');
   if (error) return refusal(error);
   return { done: true, success: P.saved.clinicAdded(r.value.name), stamp: Date.now() };
 }
 
-/** Save on change (A12). Returns ok so the client can put the toggle back on a refusal. */
-export async function setNotification(
-  clinicId: string,
-  setting: 'notify_low_stock' | 'notify_expiring',
-  on: boolean,
-): Promise<{ ok: boolean }> {
+/**
+ * PVS-027 Notifications (LAYOUT-027 §2 A): the Owner edits both and saves them with one Save. One
+ * call, so both save or neither does; each change writes its own Settings history line.
+ */
+export async function saveNotifications(_p: ActionState, f: FormData): Promise<ActionState> {
   await requireShell();
   const supabase = await supabaseServer();
-  const { error } = await supabase.rpc('set_clinic_notification', {
-    p_clinic: clinicId,
-    p_setting: setting,
-    p_on: on,
+  const { error } = await supabase.rpc('set_clinic_notifications', {
+    p_clinic: s(f, 'clinic_id'),
+    p_low_stock: s(f, 'notify_low_stock') === 'on',
+    p_expiring: s(f, 'notify_expiring') === 'on',
   });
-  revalidatePath('/app/clinics');
-  return { ok: !error };
+  revalidatePath('/app/settings');
+  if (error) return refusal(error);
+  return { done: true, success: P.saved.notifications, stamp: Date.now() };
 }
 
 /**

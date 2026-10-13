@@ -14,7 +14,11 @@ declare v uuid;
 begin
   execute 'reset role';
   select id into v from auth.users where email = p_email;
-  perform set_config('request.jwt.claims', json_build_object('sub', v, 'role', 'authenticated')::text, true);
+  -- QA-023 4: RLS needs a live session, so this signs in for real (a session row, as GoTrue makes;
+  -- the account id doubles as its session id). A reset that ends sessions is a fresh sign-in here.
+  insert into auth.sessions (id, user_id, created_at, updated_at) values (v, v, clock_timestamp(), clock_timestamp())
+    on conflict (id) do nothing;
+  perform set_config('request.jwt.claims', json_build_object('sub', v, 'role', 'authenticated', 'session_id', v)::text, true);
   perform set_config('request.jwt.claim.sub', v::text, true);
   execute 'set local role authenticated';
 end;
@@ -137,7 +141,7 @@ select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-000000000
   '23505', 'pvs:im_exists', 'item 2: Add as IM is refused while an active IM exists');
 select throws_ok(format($$ select public.update_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('vet@clinic-a.pvs.test')),
   '23505', 'pvs:im_exists', 'item 2: Manage role change to IM is refused while an active IM exists');
-select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
+select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
   '23505', 'pvs:im_exists', 'item 2, check 69: reactivating a former IM as IM is refused while another IM is active');
 select throws_ok(format($$ select public.manage_inventory_manager('a0000000-0000-4000-8000-00000000000a', %L) $$, pg_temp.uid('vet@clinic-a.pvs.test')),
   '23505', 'pvs:im_exists', 'item 2: S7 Assign is refused while an active IM exists');
@@ -162,23 +166,23 @@ select throws_ok(format($$ select public.update_account('a0000000-0000-4000-8000
   '42501', 'pvs:not_allowed', 'item 5: the IM cannot change its own role');
 select throws_ok(format($$ select public.deactivate_account('a0000000-0000-4000-8000-00000000000a', %L) $$, pg_temp.uid('im@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 5: the IM cannot deactivate its own account');
-select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'staff_member') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
+select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'staff_member', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 5: the IM cannot reactivate a former IM');
 select throws_ok(format($$ select public.update_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('vet@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 5: the IM cannot assign the IM role');
-select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('former-vet@clinic-a.pvs.test')),
+select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-vet@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 5, decision 51: the IM cannot reactivate someone as IM');
 
 -- Item 4: every reactivation carries a role, refused without one; the old role is no default.
 select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L) $$, pg_temp.uid('former-vet@clinic-a.pvs.test')),
   '22023', 'pvs:role_required', 'item 4: a reactivation without a role is refused (distinct reason)');
-select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'technician_controlled') $$, pg_temp.uid('former-vet@clinic-a.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'technician_controlled', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-vet@clinic-a.pvs.test')),
   'item 5, decision 51: the IM reactivates a former Vet with a role it chooses (T+)');
 reset role;
 select is((select role::text || '/' || status::text from public.accounts where email = 'former-vet@clinic-a.pvs.test'),
   'technician_controlled/active', 'item 4: the role and the status changed together, to the chosen role');
 select is((select string_agg(action, ',' order by id) from public.audit_log where target_account_id = pg_temp.uid('former-vet@clinic-a.pvs.test') and recorded_at = now()),
-  'reactivated,role_changed', 'check 38: Reactivated plus the role-changed line (Vet to T+)');
+  'reactivated,role_changed,temporary_password_set', 'check 38: Reactivated plus the role-changed line (Vet to T+)');
 select is((select count_permission from public.accounts where email = 'former-vet@clinic-a.pvs.test'), false,
   'item 7, check 26: count permission is off after reactivation');
 select is((select is_vet from public.accounts where email = 'former-vet@clinic-a.pvs.test'), null,
@@ -190,7 +194,7 @@ select throws_ok(format($$ select public.deactivate_account('a0000000-0000-4000-
   '42501', 'pvs:not_allowed', 'item 6: the Owner cannot be deactivated');
 select throws_ok(format($$ select public.update_account('a0000000-0000-4000-8000-00000000000a', %L, 'owner') $$, pg_temp.uid('vet@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 6: no role change makes anyone Owner');
-select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'owner') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
+select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'owner', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
   '42501', 'pvs:not_allowed', 'item 6: no reactivation makes anyone Owner');
 select throws_ok($$ select public.add_account('a0000000-0000-4000-8000-00000000000a', 'X Owner', 'x-owner@clinic-a.pvs.test', 'owner', 'pvs-temp-password-9') $$,
   '42501', 'pvs:not_allowed', 'item 6: Add cannot create an Owner');
@@ -267,12 +271,12 @@ select lives_ok($$ select private.refuse_if_active_im('a0000000-0000-4000-8000-0
 select pg_temp.act_as('owner@pvs.test');
 
 -- Check 69: with no active IM, the Owner can reactivate a former IM as IM.
-select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-im@clinic-a.pvs.test')),
   'check 69: with no IM, the Owner reactivates the former IM as IM');
 reset role;
 select is(private.active_im('a0000000-0000-4000-8000-00000000000a'), pg_temp.uid('former-im@clinic-a.pvs.test'), 'check 69: it is the active IM again');
 select is((select string_agg(action, ',' order by id) from public.audit_log where target_account_id = pg_temp.uid('former-im@clinic-a.pvs.test') and recorded_at = now()),
-  'reactivated,im_assigned', 'check 69: Reactivated plus IM assigned (no role line: the role is the same)');
+  'reactivated,im_assigned,temporary_password_set', 'check 69: Reactivated plus IM assigned (no role line: the role is the same)');
 select is((select count(distinct (actor_id, recorded_at))::int from public.audit_log where target_account_id = pg_temp.uid('former-im@clinic-a.pvs.test') and recorded_at = now()),
   1, 'check 69: both lines carry the same server-set who and when');
 select is((select cause from public.audit_log where target_account_id = pg_temp.uid('former-im@clinic-a.pvs.test') and action = 'im_assigned' and recorded_at = now()),
@@ -283,15 +287,15 @@ select is((select is_vet from public.accounts where email = 'former-im@clinic-a.
 -- Check 69 (first half) and Round 4: while another account is the active IM, the former IM
 -- (Test Tech, deactivated as IM above) needs another role; IM -> T+ writes check 66's line.
 select pg_temp.act_as('owner@pvs.test');
-select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager') $$, pg_temp.uid('tech@clinic-a.pvs.test')),
+select throws_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'inventory_manager', 'pvs-reactivate-temp-1') $$, pg_temp.uid('tech@clinic-a.pvs.test')),
   '23505', 'pvs:im_exists', 'check 69: IM is unavailable for a former IM while another IM is active');
-select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'technician_controlled') $$, pg_temp.uid('tech@clinic-a.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('a0000000-0000-4000-8000-00000000000a', %L, 'technician_controlled', 'pvs-reactivate-temp-1') $$, pg_temp.uid('tech@clinic-a.pvs.test')),
   'check 69: the former IM is reactivated with another role (T+)');
 reset role;
 select is((select string_agg(action || ':' || coalesce(old_value, '-') || '>' || coalesce(new_value, '-'), ',' order by id)
            from public.audit_log where target_account_id = pg_temp.uid('tech@clinic-a.pvs.test') and action <> 'deactivated' and action <> 'im_removed'
              and action <> 'im_assigned' and recorded_at = now() and id > (select max(id) from public.audit_log where action = 'im_removed' and target_account_id = pg_temp.uid('tech@clinic-a.pvs.test'))),
-  'reactivated:deactivated>active,role_changed:inventory_manager>technician_controlled,count_permission_changed:on>off',
+  'reactivated:deactivated>active,role_changed:inventory_manager>technician_controlled,count_permission_changed:on>off,temporary_password_set:->-',
   'Round 4, check 66: Reactivated, role changed IM to T+, and the count-permission-off line');
 select is((select count(*)::int from public.audit_log where target_account_id = pg_temp.uid('tech@clinic-a.pvs.test')
            and action in ('im_assigned', 'im_removed') and id > (select max(id) from public.audit_log where action = 'im_removed' and target_account_id = pg_temp.uid('tech@clinic-a.pvs.test'))),
@@ -309,18 +313,18 @@ select is((select string_agg(action, ',' order by id) from public.audit_log wher
 select pg_temp.act_as('owner@pvs.test');
 select lives_ok(format($$ select public.deactivate_account('b0000000-0000-4000-8000-00000000000b', %L) $$, pg_temp.uid('staff@clinic-b.pvs.test')),
   'the Owner deactivates a Staff member');
-select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'veterinarian') $$, pg_temp.uid('staff@clinic-b.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'veterinarian', 'pvs-reactivate-temp-1') $$, pg_temp.uid('staff@clinic-b.pvs.test')),
   'item 8: the Owner reactivates them as Vet');
 reset role;
 select is((select is_vet from public.accounts where email = 'staff@clinic-b.pvs.test'), true,
   'item 8: anyone who becomes a Vet on Reactivate is fixed at Yes');
 -- Variant (iii) for the Owner with no active IM: an ordinary account can be reactivated as IM.
 select pg_temp.act_as('owner@pvs.test');
-select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'inventory_manager') $$, pg_temp.uid('vet@clinic-b.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'inventory_manager', 'pvs-reactivate-temp-1') $$, pg_temp.uid('vet@clinic-b.pvs.test')),
   'check 69, variant (iii): with no IM, the Owner reactivates a Vet as IM');
 reset role;
 select is((select string_agg(action, ',' order by id) from public.audit_log where target_account_id = pg_temp.uid('vet@clinic-b.pvs.test') and recorded_at = now() and action <> 'deactivated' and action <> 'count_permission_changed'),
-  'reactivated,role_changed,im_assigned', 'check 38: Reactivated, role changed, and IM assigned (vet flag carries Yes, so no vet line)');
+  'reactivated,role_changed,im_assigned,temporary_password_set', 'check 38: Reactivated, role changed, and IM assigned (vet flag carries Yes, so no vet line)');
 select is((select recipient_kind from public.clinic_notification_recipients where clinic_id = 'b0000000-0000-4000-8000-00000000000b'),
   'inventory_manager', 'decision 49: once an IM is active again, notifications go to it');
 
@@ -352,7 +356,7 @@ select is((select role::text || '/' || status::text || '/' || (select count(*) f
            from public.accounts where email = 'former-im@clinic-b.pvs.test'),
   'inventory_manager/deactivated/0', 'amendment: the refused change saved nothing and wrote no line');
 select pg_temp.act_as('owner@pvs.test');
-select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'staff_member') $$, pg_temp.uid('former-im@clinic-b.pvs.test')),
+select lives_ok(format($$ select public.reactivate_account('b0000000-0000-4000-8000-00000000000b', %L, 'staff_member', 'pvs-reactivate-temp-1') $$, pg_temp.uid('former-im@clinic-b.pvs.test')),
   'amendment: Reactivate with a role pick still changes the role');
 reset role;
 select is((select role::text || '/' || status::text from public.accounts where email = 'former-im@clinic-b.pvs.test'),

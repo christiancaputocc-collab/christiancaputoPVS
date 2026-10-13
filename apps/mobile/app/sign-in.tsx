@@ -1,4 +1,4 @@
-import { P } from '@pvs/shared';
+import { checkExistingPassword, P } from '@pvs/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, View } from 'react-native';
@@ -14,9 +14,14 @@ export default function SignIn() {
   const [password, setPassword] = useState('');
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | undefined>();
   const submit = async () => {
-    setBusy(true);
     setRefused(false);
+    // COPY-023b B2 (no grandfathering): said at once, without asking Supabase.
+    const c = checkExistingPassword(password);
+    setPwError(c ? P[c] : undefined);
+    if (c) return;
+    setBusy(true);
     // One generic refusal for every failure (S1, A30). No length rule at sign-in (A20).
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error || !(await reload())) {
@@ -70,6 +75,7 @@ export default function SignIn() {
         value={password}
         onChangeText={setPassword}
         autoComplete="password"
+        error={pwError}
       />
       <View style={{ gap: space[4], marginTop: space[2] }}>
         <Button label={P.signInButton} busyLabel={P.signingIn} onPress={submit} busy={busy} full />

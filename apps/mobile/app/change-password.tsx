@@ -14,7 +14,7 @@ export default function ChangePassword() {
   const [pw, setPw] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [banner, setBanner] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Android back leaves only to the OS, never to another app screen.
   useFocusEffect(
@@ -30,7 +30,7 @@ export default function ChangePassword() {
     const p2 = checkConfirm(pw, confirm);
     if (p2) e.confirm = P[p2];
     setErrors(e);
-    setBanner(false);
+    setBanner(null);
     if (Object.keys(e).length) return;
     setBusy(true);
     const { error } = await supabase.rpc('change_temporary_password', { p_new_password: pw });
@@ -39,7 +39,8 @@ export default function ChangePassword() {
       const code = pvsCode(error.message);
       if (code === 'password_same_as_temporary' || code?.startsWith('password_'))
         setErrors({ password: P[code as keyof typeof P] as string });
-      else setBanner(true);
+      // BRIEF-023 R9: a session from before the reset must sign in again.
+      else setBanner(code === 'stale_session' ? P.s1bStaleSession : P.serverRefusal);
       return;
     }
     await supabase.auth.refreshSession();
@@ -63,7 +64,7 @@ export default function ChangePassword() {
         </Body>
       ) : null}
       <ErrorSummary errors={errors} order={['password', 'confirm']} />
-      {banner ? <Banner kind="error" title={P.serverRefusal} /> : null}
+      {banner ? <Banner kind="error" title={banner} /> : null}
       <PasswordField
         label={P.newPassword}
         help={P.helpS1bPassword}

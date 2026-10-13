@@ -224,6 +224,9 @@ export function Sheet({
             full
               ? { flex: 1, paddingTop: space[6] + insets.top }
               : { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+            // PVS-024: with scrollBody the sheet shrinks to the screen so its body scrolls and the
+            // title and Close stay on screen (without this the ScrollView never had a limit).
+            scrollBody && !full ? { flexShrink: 1 } : null,
             { transform: [{ translateY }] },
           ]}
         >

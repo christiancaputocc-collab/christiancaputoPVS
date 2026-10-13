@@ -18,7 +18,10 @@ export function ResetForm({ tokenHash, email }: { tokenHash: string; email: stri
         {state.done ? (
           <>
             <h1 className="font-h3">{P.passwordSavedTitle}</h1>
-            <Banner kind="success" title={P.passwordSavedSignIn} />
+            <Banner kind="success" title={P.passwordSavedSignIn}>
+              {/* PVS-027 (COPY-027 R1): the reset also signed out the person's other devices. */}
+              {P.passwordChangedOtherDevices}
+            </Banner>
             <Link href="/app/sign-in" className="btn btn-secondary">
               {P.goToSignIn}
             </Link>

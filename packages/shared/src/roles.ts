@@ -39,14 +39,32 @@ export function hasCountPermissionToggle(role: Role): boolean {
 }
 
 /** Navigation per role (LAYOUT-009 G1). */
-export type Screen = 'inventory' | 'users' | 'settings' | 'clinics';
+/** PVS-027: Clinics merged into Clinic settings; Account settings is for everyone (not a nav screen). */
+export type Screen = 'inventory' | 'users' | 'settings';
 export function screensFor(role: Role): Screen[] {
-  if (role === 'owner') return ['inventory', 'users', 'settings', 'clinics'];
+  if (role === 'owner') return ['inventory', 'users', 'settings'];
   if (role === 'inventory_manager') return ['inventory', 'users', 'settings'];
   return ['inventory'];
 }
 
-export const PRODUCT_GROUPS = ['not_medication', 'non_controlled_drug', 'controlled_drug'] as const;
+/**
+ * BRIEF-024 G1 order: Supplies, Perishables, Drug, Controlled drug. Stored values keep their
+ * PVS-011 names (G7, the Engineer's call): `not_medication` is Supplies and `non_controlled_drug` is
+ * Drug, so old `?group=` links still pick the renamed group. `perishables` is new (PVS-024).
+ */
+export const PRODUCT_GROUPS = [
+  'not_medication',
+  'perishables',
+  'non_controlled_drug',
+  'controlled_drug',
+] as const;
 export type ProductGroup = (typeof PRODUCT_GROUPS)[number];
+
+/** BRIEF-024 G7, check 93: an unknown `?group=` value falls back to All (null). */
+export function normalizeProductGroup(value: string | null | undefined): ProductGroup | null {
+  return (PRODUCT_GROUPS as readonly string[]).includes(value ?? '')
+    ? (value as ProductGroup)
+    : null;
+}
 export const SCHEDULES = ['II', 'III', 'IV', 'V'] as const;
 export type Schedule = (typeof SCHEDULES)[number];

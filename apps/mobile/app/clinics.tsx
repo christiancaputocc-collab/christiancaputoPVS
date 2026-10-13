@@ -1,10 +1,6 @@
-import { P } from '@pvs/shared';
-import { DesktopOnly, NotAvailable } from '../src/components/Shell';
-import { useAuth } from '../src/lib/auth';
+import { Redirect } from 'expo-router';
 
-/** Desktop-only screen opened on the phone (G5.4); roles not allowed on desktop get G5.3 (F2). */
+/** PVS-027: Clinics merged into Clinic settings; an old link lands there (desktop-only on the phone). */
 export default function ClinicsOnPhone() {
-  const { me } = useAuth();
-  const allowed = me?.role === 'owner';
-  return allowed ? <DesktopOnly title={P.clinicsTitle} /> : <NotAvailable />;
+  return <Redirect href="/settings" />;
 }

@@ -1,6 +1,16 @@
 'use server';
 
-import { checkConfirm, checkNewPassword, fieldProblemFor, P, type MySession } from '@pvs/shared';
+import {
+  checkConfirm,
+  checkExistingPassword,
+  checkNewPassword,
+  fieldProblemFor,
+  interpretOwnPasswordResult,
+  P,
+  pvsCode,
+  signedOutOthers,
+  type MySession,
+} from '@pvs/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { CLINIC_COOKIE, SITE_URL } from '@/lib/env';
@@ -22,6 +32,12 @@ export async function signIn(_prev: FormState, form: FormData): Promise<FormStat
   const errors: Record<string, string> = {};
   if (!email) errors.email = P.enterEmail;
   if (!password) errors.password = P.enterSignInPassword;
+  else {
+    // COPY-023b B2 (owner 14:18 CT, no grandfathering): no PVS password has other characters, so
+    // this is said straight away, without asking Supabase. It tells nothing about any account.
+    const c = checkExistingPassword(password);
+    if (c) errors.password = P[c];
+  }
   if (Object.keys(errors).length) return { errors, values: { email } };
 
   const supabase = await supabaseServer();
@@ -78,12 +94,19 @@ export async function saveResetPassword(_prev: FormState, form: FormData): Promi
     type: 'recovery',
   });
   if (verifyError) return { banner: 'expired' };
-  const { error } = await supabase.auth.updateUser({ password });
+  // QA-023 3b: direct password changes (PUT /auth/v1/user) are refused by the database, so the
+  // reset goes through the server function, which checks the same rules and that this session came
+  // from the reset link in the last 10 minutes.
+  const { error } = await supabase.rpc('complete_password_reset', { p_new_password: password });
   await supabase.auth.signOut();
   (await cookies()).delete(CLINIC_COOKIE);
   if (error) {
     const f = fieldProblemFor(error.message);
-    return f ? { errors: { password: f.message } } : { banner: P.serverRefusal };
+    if (f) return { errors: { password: f.message } };
+    // Not a reset-link session (or too old): the page's existing used-or-expired link state.
+    return pvsCode(error.message) === 'not_allowed'
+      ? { banner: 'expired' }
+      : { banner: P.serverRefusal };
   }
   // The auth.users trigger clears a pending forced change (F21, check 52).
   return { done: true };
@@ -106,7 +129,10 @@ export async function changeTemporaryPassword(
   const { error } = await supabase.rpc('change_temporary_password', { p_new_password: password });
   if (error) {
     const f = fieldProblemFor(error.message);
-    return f ? { errors: { password: f.message } } : { banner: P.serverRefusal };
+    if (f) return { errors: { password: f.message } };
+    // BRIEF-023 R9: a session from before the temporary password was set must sign in again.
+    if (pvsCode(error.message) === 'stale_session') return { banner: P.s1bStaleSession };
+    return { banner: P.serverRefusal };
   }
   redirect('/app/inventory?saved=password');
 }
@@ -122,7 +148,46 @@ export async function chooseClinic(form: FormData) {
     redirect('/app/sign-in?signed_out=1');
   (await cookies()).set(CLINIC_COOKIE, clinicId, { httpOnly: true, sameSite: 'lax', path: '/' });
   // A14: same screen type for the new clinic, except Item detail goes to Inventory.
-  const allowed = ['/app/inventory', '/app/users', '/app/settings', '/app/clinics'];
+  const allowed = ['/app/inventory', '/app/users', '/app/settings', '/app/account'];
   const target = allowed.includes(back) ? back : '/app/inventory';
   redirect(back ? `${target}?switched=${clinicId}` : '/app/inventory');
+}
+
+/**
+ * COPY-023b A1–A19 / LAYOUT-023b §4.1: change your own password (every role). The server checks
+ * the current password, refuses the same one, counts wrong tries (5 in 15 minutes), ends every
+ * other session and writes "Password changed by {person}". This session stays signed in.
+ */
+export async function changeOwnPassword(_prev: FormState, form: FormData): Promise<FormState> {
+  const current = str(form, 'current');
+  const password = str(form, 'password');
+  const confirm = str(form, 'confirm');
+  const errors: Record<string, string> = {};
+  if (!current) errors.current = P.current_empty;
+  else {
+    const c0 = checkExistingPassword(current);
+    if (c0) errors.current = P[c0];
+  }
+  const p = checkNewPassword(password);
+  if (p) errors.password = P[p];
+  const c = checkConfirm(password, confirm);
+  if (c) errors.confirm = P[c];
+  if (Object.keys(errors).length) return { errors };
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc('change_own_password', {
+    p_current_password: current,
+    p_new_password: password,
+  });
+  // Only the explicit success result is a save; empty, null or unknown shows the general error.
+  const outcome = interpretOwnPasswordResult(data, error);
+  if (outcome.kind === 'field') return { errors: { [outcome.field]: outcome.message } };
+  if (outcome.kind === 'general') return { banner: P.serverRefusal };
+  return { done: true };
+}
+
+/** PVS-027 Sign out other devices: this device stays signed in. Only 'signed_out' is a success. */
+export async function signOutOtherDevices(): Promise<FormState> {
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc('sign_out_other_devices');
+  return signedOutOthers(data, error) ? { done: true } : { banner: P.serverRefusal };
 }

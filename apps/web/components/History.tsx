@@ -45,10 +45,25 @@ export function displayValue(field: string | null, value: string | null): string
   return value;
 }
 
+/** Password lines: who and whom only; no old or new value (COPY-023-024 T12, COPY-023b H1–H3). */
+const PASSWORD_ACTIONS = new Set([
+  'temporary_password_set',
+  'signed_out_other_devices',
+  'password_changed',
+  'password_reset',
+  'temporary_password_replaced',
+]);
+
 export function whatChanged(line: AuditLine): string {
   const h = P.history[line.action];
   if (line.action === 'temporary_password_set')
-    return (h as (n: string) => string)(line.actor_name);
+    return (h as (admin: string, person: string) => string)(
+      line.actor_name,
+      line.target_name ?? '',
+    );
+  // H1–H3: the person acted on their own account, so the line names them once.
+  if (PASSWORD_ACTIONS.has(line.action))
+    return (h as (person: string) => string)(line.target_name ?? line.actor_name);
   // Round 4: an IM line is the clinic's event; the people are in Old and New value.
   if (IM_ACTIONS.has(line.action)) return typeof h === 'string' ? h : line.action;
   const field = line.field ? (P.fields[line.field] ?? line.field) : '';
@@ -101,7 +116,7 @@ export function HistoryList({
   return (
     <>
       <div className="table-container responsive">
-        <table className="data">
+        <table className="data history-lines">
           <thead>
             <tr>
               <th scope="col">{P.col.when}</th>
@@ -126,14 +141,10 @@ export function HistoryList({
                 <td>{l.actor_name}</td>
                 <td>{whatChanged(l)}</td>
                 <td>
-                  {l.action === 'temporary_password_set'
-                    ? P.dash
-                    : displayValue(l.field, l.old_value)}
+                  {PASSWORD_ACTIONS.has(l.action) ? P.dash : displayValue(l.field, l.old_value)}
                 </td>
                 <td>
-                  {l.action === 'temporary_password_set'
-                    ? P.dash
-                    : displayValue(l.field, l.new_value)}
+                  {PASSWORD_ACTIONS.has(l.action) ? P.dash : displayValue(l.field, l.new_value)}
                 </td>
                 <td>{reasonText(l) ?? P.dash}</td>
               </tr>
@@ -141,7 +152,10 @@ export function HistoryList({
           </tbody>
         </table>
       </div>
-      <ul className="card-list" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      <ul
+        className="card-list history-lines-cards"
+        style={{ listStyle: 'none', margin: 0, padding: 0 }}
+      >
         {lines.map((l, i) => (
           <li key={l.id} className="card font-small">
             <p
@@ -154,9 +168,12 @@ export function HistoryList({
             <p className="muted num">
               {formatDateTimeInZone(l.recorded_at, timeZone)} · {l.actor_name}
             </p>
-            <p>
-              {displayValue(l.field, l.old_value)} → {displayValue(l.field, l.new_value)}
-            </p>
+            {/* LAYOUT-023-024: this line has no old or new value, so the card omits "— → —". */}
+            {PASSWORD_ACTIONS.has(l.action) ? null : (
+              <p>
+                {displayValue(l.field, l.old_value)} → {displayValue(l.field, l.new_value)}
+              </p>
+            )}
             {reasonText(l) ? <p>{reasonText(l)}</p> : null}
           </li>
         ))}
@@ -171,12 +188,31 @@ export function AuditHistory({
   timeZone,
   title,
   more,
+  headless,
 }: {
   lines: AuditLine[];
   timeZone: string;
   title: string;
   more?: string | null;
+  /** PVS-027: just the list and Show more, for a caller that supplies the heading (a disclosure). */
+  headless?: boolean;
 }) {
+  const content =
+    lines.length === 0 ? (
+      <ZeroState icon="info" text={P.noChanges} />
+    ) : (
+      <>
+        <HistoryList lines={lines} timeZone={timeZone} />
+        {more ? (
+          <div>
+            <a href={more} className="btn btn-secondary">
+              {P.showMore}
+            </a>
+          </div>
+        ) : null}
+      </>
+    );
+  if (headless) return content;
   return (
     <section className="section" aria-labelledby={`h-${title}`}>
       <h2 className="font-h3" id={`h-${title}`}>

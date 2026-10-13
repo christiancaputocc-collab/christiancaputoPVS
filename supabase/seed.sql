@@ -29,10 +29,10 @@ declare
   today_a date := (now() at time zone 'America/Chicago')::date;
   today_b date := (now() at time zone 'America/Phoenix')::date;
   la uuid; lb uuid; lc uuid; b_truck uuid; b_shelf uuid;
-  i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid;
-  b1 uuid; b2 uuid; b3 uuid;
+  i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid; i8 uuid; i9 uuid;
+  b1 uuid; b2 uuid; b3 uuid; b4 uuid;
   l01 uuid; l02 uuid; l03 uuid; l07 uuid; l11 uuid; l20 uuid; l31 uuid; l32 uuid; l40 uuid; l41 uuid;
-  bl1 uuid; bl2 uuid; bl3 uuid;
+  bl1 uuid; bl2 uuid; bl3 uuid; bl4 uuid; l50 uuid; l51 uuid;
   temp1 text := extensions.crypt('pvs-temp-password-1', extensions.gen_salt('bf', 10));
   temp2 text := extensions.crypt('pvs-temp-password-2', extensions.gen_salt('bf', 10));
   d_c uuid;
@@ -96,6 +96,12 @@ begin
     values (clinic_a, 'Test Gauze Sponges', 'pack', 'not_medication', 5) returning id into i6;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point)
     values (clinic_a, 'Test Suture Kit', 'kit', 'not_medication', 0) returning id into i7;
+  -- PVS-024 (BRIEF-024 G7): two Perishables, one with a lot inside the expiry window and one below
+  -- its reorder point. Prescription diet is Perishables (owner ruling, BRIEF-024 rev note).
+  insert into public.items (clinic_id, name, unit, product_group, reorder_point)
+    values (clinic_a, 'Test Prescription Renal Diet, canned', 'can', 'perishables', 6) returning id into i8;
+  insert into public.items (clinic_id, name, unit, product_group, reorder_point)
+    values (clinic_a, 'Test Cat Food Pouch', 'pouch', 'perishables', 10) returning id into i9;
 
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_a, i1, la, 'L-01', today_a + 150) returning id into l01;
@@ -117,6 +123,10 @@ begin
     (clinic_a, i6, lb, 'L-40', today_a + 30) returning id into l40;          -- exactly the window: Expiring
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_a, i7, lc, 'L-41', today_a + 31) returning id into l41;          -- one day past the window
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
+    (clinic_a, i8, la, 'L-50', today_a + 10) returning id into l50;          -- Perishables: Expiring
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
+    (clinic_a, i9, lc, 'L-51', today_a + 200) returning id into l51;         -- Perishables: below reorder point
 
   -- Count-change history (seed only; this slice records no movements).
   insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by, recorded_at) values
@@ -131,7 +141,9 @@ begin
     (clinic_a, l31, 3, 'received', a_im, now() - interval '42 days'),
     (clinic_a, l31, -3, 'dispensed', a_vet, now() - interval '10 days'),
     (clinic_a, l32, 2, 'received', a_im, now() - interval '42 days'),
-    (clinic_a, l40, 5, 'received', a_im, now() - interval '41 days');
+    (clinic_a, l40, 5, 'received', a_im, now() - interval '41 days'),
+    (clinic_a, l50, 24, 'received', a_im, now() - interval '20 days'),
+    (clinic_a, l51, 4, 'received', a_im, now() - interval '20 days');
 
   insert into public.item_changes (clinic_id, item_id, changed_by, changed_at, field, old_value, new_value, reason) values
     (clinic_a, i1, a_im, now() - interval '39 days', 'schedule', 'III', 'IV', 'Test reason: label shows Schedule IV');
@@ -204,17 +216,22 @@ begin
     values (clinic_b, 'Test B Bandage Roll', 'roll', 'not_medication', 10) returning id into b2;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point, warning_window_days)
     values (clinic_b, 'Test B Meloxicam 1.5 mg/mL', 'mL', 'non_controlled_drug', 2, 90) returning id into b3;
+  insert into public.items (clinic_id, name, unit, product_group, reorder_point)
+    values (clinic_b, 'Test B Dog Food Bag', 'bag', 'perishables', 2) returning id into b4;  -- PVS-024
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_b, b1, b_truck, 'B-100', today_b + 300) returning id into bl1;
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_b, b2, b_shelf, 'B-200', today_b + 700) returning id into bl2;
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_b, b3, b_truck, 'B-300', today_b + 1) returning id into bl3;      -- tomorrow in Arizona
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
+    (clinic_b, b4, b_shelf, 'B-400', today_b + 90) returning id into bl4;
   insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by, recorded_at) values
     (clinic_b, bl1, 250, 'received', owner_id, now() - interval '30 days'),
     (clinic_b, bl1, -5, 'dispensed', owner_id, now() - interval '3 days'),
     (clinic_b, bl2, 3, 'received', owner_id, now() - interval '30 days'),
-    (clinic_b, bl3, 20, 'received', owner_id, now() - interval '30 days');
+    (clinic_b, bl3, 20, 'received', owner_id, now() - interval '30 days'),
+    (clinic_b, bl4, 5, 'received', owner_id, now() - interval '30 days');
   insert into public.item_changes (clinic_id, item_id, changed_by, changed_at, field, old_value, new_value, reason) values
     (clinic_b, b1, owner_id, now() - interval '29 days', 'units_per_container', '100', '250', 'Test reason: new bottle size');
   insert into public.audit_log (clinic_id, category, action, actor_id, recorded_at, field, old_value, new_value) values

@@ -11,7 +11,7 @@ declare
   owner_id uuid := (select id from public.accounts where email = 'owner@pvs.test');
   clinic_c uuid := 'c0000000-0000-4000-8000-00000000000c';
   today_c date := (now() at time zone 'America/New_York')::date;
-  c_im uuid; c_tech uuid; c_loc uuid; c1 uuid; c2 uuid; cl1 uuid; cl2 uuid;
+  c_im uuid; c_tech uuid; c_loc uuid; c1 uuid; c2 uuid; c3 uuid; cl1 uuid; cl2 uuid; cl3 uuid;
 begin
   insert into public.clinics (id, owner_id, name, address, dea_number, warning_window_days, time_zone,
                               notify_low_stock, notify_expiring)
@@ -29,13 +29,18 @@ begin
     values (clinic_c, 'Test C Syringes 3 mL', 'box', 'not_medication', 4) returning id into c1;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point)
     values (clinic_c, 'Test C Cefazolin 1 g', 'vial', 'non_controlled_drug', 6) returning id into c2;
+  insert into public.items (clinic_id, name, unit, product_group, reorder_point)
+    values (clinic_c, 'Test C Puppy Food Can', 'can', 'perishables', 3) returning id into c3;  -- PVS-024
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_c, c1, c_loc, 'C-01', today_c + 500) returning id into cl1;
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_c, c2, c_loc, 'C-02', today_c + 20) returning id into cl2;
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
+    (clinic_c, c3, c_loc, 'C-03', today_c + 120) returning id into cl3;
   insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by) values
     (clinic_c, cl1, 10, 'received', c_im),
-    (clinic_c, cl2, 3, 'received', c_im);
+    (clinic_c, cl2, 3, 'received', c_im),
+    (clinic_c, cl3, 6, 'received', c_im);
   insert into public.audit_log (clinic_id, category, action, actor_id, field, old_value, new_value) values
     (clinic_c, 'settings', 'clinic_added', owner_id, 'name', null, 'Test Clinic C'),
     (clinic_c, 'settings', 'clinic_added', owner_id, 'time_zone', null, 'America/New_York');

@@ -53,9 +53,15 @@ function scopeOf(d: {
 export function AccountHistory({
   initial,
   timeZone,
+  account,
 }: {
   initial: HistoryData | null;
   timeZone: string;
+  /**
+   * LAYOUT-027b: one person's history at the end of Manage. It fetches its first page when Manage
+   * opens (so the heading has its count), starts collapsed, and always shows the card list.
+   */
+  account?: string;
 }) {
   const panelId = useId();
   const selectId = `${panelId}-range`;
@@ -73,7 +79,9 @@ export function AccountHistory({
   const [summaryKey, setSummaryKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [failed, setFailed] = useState<null | 'load' | 'refused'>(initial ? null : 'load');
+  const [failed, setFailed] = useState<null | 'load' | 'refused'>(
+    initial || account ? null : 'load',
+  );
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const req = useRef(0);
   const selectRef = useRef<HTMLSelectElement>(null);
@@ -95,7 +103,7 @@ export function AccountHistory({
     // any other reason (network) is the existing load-failed state, never an endless skeleton.
     let r: Awaited<ReturnType<typeof loadAccountHistory>> | undefined;
     try {
-      r = await loadAccountHistory(a.range, a.from, a.to, limit);
+      r = await loadAccountHistory(a.range, a.from, a.to, limit, account);
     } catch {
       r = undefined;
     }
@@ -128,6 +136,17 @@ export function AccountHistory({
     const target = row && row.offsetParent !== null ? row : cardRef.current;
     target?.focus();
   }, [focusIndex, data]);
+
+  // LAYOUT-027b: Manage mounts this fresh on every open; load the default range once.
+  useEffect(() => {
+    if (!account) return;
+    const t = window.setTimeout(
+      () => void run({ range: 'last_90', from: null, to: null }, PAGE),
+      0,
+    );
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account]);
 
   // After a save the page re-renders with fresh data: reload the range in effect so n and the
   // lines follow (§4.5 "While on the screen"). The section never opens by itself.
@@ -210,7 +229,10 @@ export function AccountHistory({
       : null;
 
   return (
-    <section className="history-section" aria-labelledby={`${panelId}-h`}>
+    <section
+      className={`history-section${account ? ' history-person' : ''}`}
+      aria-labelledby={`${panelId}-h`}
+    >
       <h2 id={`${panelId}-h`}>
         <button
           type="button"
