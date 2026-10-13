@@ -929,6 +929,21 @@ dialog.dialog {
   margin-top: var(--space-6);
   flex-wrap: wrap;
 }
+/* PVS-025 (LAYOUT-023-024 §4.8): a long unbroken name wraps inside G4.4 dialog titles and body
+   instead of widening the dialog. min-width: 0 lets the title shrink inside the flex head. */
+dialog.dialog,
+dialog.sheet {
+  overflow-wrap: anywhere;
+}
+.dialog-head > :first-child {
+  min-width: 0;
+}
+/* LAYOUT-023-024: History cells and cards wrap long names ("Temporary password set by … for …"). */
+.history-lines td,
+.history-lines tbody th:not(.date),
+.history-lines-cards .card {
+  overflow-wrap: anywhere;
+}
 .divider {
   border: 0;
   border-top: 1px solid var(--color-border-decorative);
@@ -2140,4 +2155,223 @@ fieldset.range-dates {
     width: 100%;
     min-height: var(--layout-target-phone-primary);
   }
+}
+
+/* LAYOUT-023-024: "Set a temporary password" in Manage. Below 48rem the label may wrap as a last
+   resort; below 23.24rem (372 px) the icon is hidden so the label keeps its room. */
+@media (max-width: 48rem) {
+  .temp-password-btn {
+    white-space: normal;
+  }
+}
+@media (max-width: 23.24rem) {
+  .temp-password-btn svg {
+    display: none;
+  }
+}
+
+/* LAYOUT-023b §4.2 (PVS-025): in the compact error state the typed date no longer clips. The item
+   keeps zero padding and border, so the control stays 168 px; the 4 px bar is drawn 8 px left of
+   the item, in the gutter or the column gap. Desktop unchanged. */
+@media (max-width: 47.99rem) {
+  fieldset.range-dates > .range-item.has-error {
+    padding-left: 0;
+    border-left: 0;
+  }
+  fieldset.range-dates > .range-item.has-error::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: calc(-1 * var(--space-2));
+    width: var(--layout-error-bar);
+    background: var(--color-error-600);
+  }
+}
+
+/* LAYOUT-023b §4.3 (PVS-025): the Clinics table scrolls inside its container; the hidden header
+   label no longer widens the page at 768 and 1024. Same focus ring as the Users table. */
+.table-container.clinics-scroll {
+  position: relative;
+}
+.table-container.clinics-scroll:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* PVS-027 Settings and Account settings cards (LAYOUT-027 §3, Designer after.css; set- → settings-). */
+.content-inner > h1 + .settings-context {
+  margin-top: calc(-1 * var(--space-4));
+}
+.settings-context {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-body-size);
+}
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.settings-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.settings-card-head h2 {
+  margin: 0;
+  font-family: var(--font-h4-family);
+  font-size: var(--font-h4-size);
+  font-weight: var(--font-h4-weight);
+  line-height: var(--font-h4-line-height);
+}
+.settings-card-head .settings-desc {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-small-size);
+}
+.settings-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  border-top: 1px solid var(--color-border-decorative);
+  padding-top: var(--space-5);
+}
+.settings-card-foot .settings-audit {
+  margin: 0 auto 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-small-size);
+}
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+}
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+.settings-row + .settings-row {
+  border-top: 1px solid var(--color-border-decorative);
+}
+.settings-row:first-child {
+  padding-top: 0;
+}
+.settings-row:last-child {
+  padding-bottom: 0;
+}
+.settings-row .settings-label {
+  margin: 0;
+  font-size: var(--font-small-size);
+  font-weight: 600;
+}
+.settings-row .settings-help {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-small-size);
+}
+.settings-ro {
+  margin: 0;
+  font-size: var(--font-small-size);
+  font-weight: 600;
+}
+.settings-card .disclosure {
+  padding: 0;
+  min-height: var(--layout-target-phone-primary);
+}
+.settings-card.collapsed {
+  gap: 0;
+}
+@media (max-width: 47.99rem) {
+  .settings-card-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .settings-card-foot .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .settings-card-head {
+    flex-wrap: wrap;
+  }
+}
+.settings-stack[hidden] {
+  display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .settings-card {
+    padding: var(--space-4);
+  }
+  .settings-im {
+    flex-wrap: wrap;
+  }
+  .settings-im > .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+.settings-card .form-stack > .field {
+  max-width: var(--layout-card-no-shell);
+}
+.settings-card-head .btn {
+  flex-shrink: 0;
+}
+.settings-card > form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.settings-details {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-3) var(--space-6);
+}
+.settings-details dt {
+  font-size: var(--font-small-size);
+  font-weight: 600;
+}
+.settings-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 47.99rem) {
+  .settings-details {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  .settings-details dd + dt {
+    margin-top: var(--space-3);
+  }
+}
+.switcher-add {
+  border-top: 1px solid var(--color-border-decorative);
+  padding-top: var(--space-4);
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-link);
+  text-decoration: underline;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* LAYOUT-027b §3: in Manage the lines are always the card list; the table doesn't fit 512 px. */
+.history-person .table-container.responsive {
+  display: none;
+}
+.history-person .card-list {
+  display: flex;
 }

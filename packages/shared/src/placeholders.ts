@@ -7,6 +7,19 @@
  * DEA draft, pending review: the keys in DEA_DRAFT_PENDING_REVIEW below are the deck's legal/DEA
  * lines ("⚠ DRAFT — pending professional review"). They are in exactly as the deck has them, but
  * they are drafts until the owner confirms the professional review (a before-launch blocker).
+ *
+ * PVS-023/024/025: strings from COPY-023-024 Rev 2 (approved with recommendations by the owner
+ * 2026-10-12 12:30 CT, CHANGELOG) are marked with their deck row (T1–T20, G1–G4). The deck's
+ * future strings (G5–G11) and the optional `ownPasswordNote` (T19, replaced by the owner's
+ * own-password decision) are not added; nothing shows them yet.
+ *
+ * PVS-023b: strings from COPY-023b (approved, owner 2026-10-12 14:18 CT; H2 and H3 approved 14:30
+ * CT) are marked with their deck row (A1–A19, B1, B2, H1–H3). Owner 14:30 CT: the Owner's own
+ * Manage row shows no pointer, so A21 `ownPasswordNote` is not added.
+ *
+ * PVS-027: strings from COPY-027 Rev 3 (APPROVED, owner 2026-10-13 10:06 CT) are marked with their
+ * deck row (CS, AS, AC, R, S). The rows the deck marks "New, needs owner review" are in
+ * COPY_027_OWNER_REVIEW below: built as worded, but the owner may still change them.
  */
 import { ROLE_LABELS, type Role } from './roles';
 
@@ -89,6 +102,23 @@ function scopeText(scope: HistoryScope | string): string {
 /** COPY-021 §10: singular forms ("1 change"). */
 const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`);
 
+/** COPY-021 `serverRefusal`. Named so the copy gap below can reuse it without new wording. */
+const SERVER_REFUSAL = 'That didn’t go through, and nothing was changed. Try again.';
+
+/**
+ * COPY-027 Rev 3 rows marked "New, needs owner review" (§4; S3 isn't built yet). Paths into `P`.
+ * In as worded; the owner may still change them.
+ */
+export const COPY_027_OWNER_REVIEW = [
+  'settingsForClinic',
+  'notificationsHelp',
+  'accountDetailsHelpIm',
+  'accountDetailsHelpStaff',
+  'signOutOthersHelp',
+  'signOutOthersConfirmLine',
+  'noClinicDrugsLine',
+] as const;
+
 export const P = {
   // Brand and shell (G1)
   logoAlt: 'Pyrenees Veterinary Solutions',
@@ -104,7 +134,6 @@ export const P = {
     inventory: 'Inventory',
     users: 'Users and roles',
     settings: 'Clinic settings',
-    clinics: 'Clinics',
   },
   close: 'Close',
   cancel: 'Cancel',
@@ -120,7 +149,7 @@ export const P = {
   notAvailableLine: 'This page doesn’t exist, or your account can’t open it.',
   goToInventory: 'Go to Inventory',
   desktopOnly: 'You can open this page on a computer.',
-  serverRefusal: 'That didn’t go through, and nothing was changed. Try again.',
+  serverRefusal: SERVER_REFUSAL,
   errorSummaryTitle: 'There’s a problem',
   dash: '—',
 
@@ -169,11 +198,39 @@ export const P = {
   confirm_empty: 'Enter the password again',
   password_too_short: 'Use at least 12 characters',
   password_too_long: 'Use 64 characters or fewer',
-  /** F30: over 72 UTF-8 bytes (build-011 HANDOFF §4). */
-  password_too_long_to_store:
-    'Too long to save. Accented letters and emoji take extra space, so shorten it.',
+  // B1: fields that set a password. (COPY-023b §2 retires `password_too_long_to_store`: with
+  // printable ASCII only it can't happen.)
+  password_characters:
+    'Use plain letters, numbers and symbols like ! or #, not emoji or letters like é',
+  // B2: fields that check an existing password (sign-in Password, Current password).
+  password_characters_check: 'Passwords don’t use emoji or letters like é. Check what you typed',
   confirm_mismatch: 'The passwords don’t match',
   password_same_as_temporary: 'Choose a password that’s different from your temporary one',
+
+  // Change your password (COPY-023b A1–A19, LAYOUT-023b)
+  changePassword: 'Change password', // A1
+  currentPassword: 'Current password', // A3
+  helpOwnPassword: 'Use 12 to 64 characters. It can’t be your current password.', // A5
+  current_empty: 'Enter your current password', // A7
+  current_wrong: 'That isn’t your current password. Check it and try again.', // A8
+  current_too_many: 'Too many tries. Wait a few minutes, then try again.', // A9
+  password_same_as_current: 'Choose a password that’s different from your current one', // A13
+  passwordChangedOtherDevices: 'You’ve been signed out on your other devices.', // A19
+
+  // PVS-027 Account settings (COPY-027 §2B).
+  accountSettings: 'Account settings', // AS1
+  yourDetails: 'Your details', // AS2
+  accountDetailsHelpIm: 'Ask the Owner to change these.', // AS4
+  accountDetailsHelpStaff: 'Ask your Inventory manager or the Owner to change these.', // AS5
+  otherDevicesTitle: 'Other devices', // AS9
+  signOutOthersHelp:
+    'Signs you out everywhere except here. If someone else might know your password, change it instead.', // AS10
+  signOutOthers: 'Sign out other devices', // AS11
+  signOutOthersConfirmTitle: 'Sign out on all other devices?', // AS12
+  signOutOthersConfirmLine:
+    'You’ll stay signed in here. Everywhere else, you’ll need to sign in again.', // AS13
+  signOutOthersConfirm: 'Sign out other devices', // AS14
+  signingOut: 'Signing out…', // AS14
 
   // S1b
   s1bTitle: 'Choose your own password',
@@ -181,6 +238,8 @@ export const P = {
   signedInAs: (email: string) => `Signed in as ${email}`,
   saveAndContinue: 'Save and continue',
   passwordSavedBanner: 'Password saved',
+  // T18 (R9): a session from before the newest temporary password can't finish the change.
+  s1bStaleSession: 'For your security, sign in again with the temporary password you were given.',
 
   // S2
   chooseClinicTitle: 'Choose a clinic',
@@ -240,9 +299,12 @@ export const P = {
   noItemsTitle: 'No items yet',
   noItemsLine: 'Items will show here once they’re added.',
   noRowsMatch: 'No items match these filters',
+  // COPY-023-024 Rev 2 G1–G4 (PVS-024). Stored values keep their names (BRIEF-024 G7: the
+  // Engineer's call), so saved links keep working; only the labels change, plus the new group.
   productGroups: {
-    not_medication: 'Not a medication',
-    non_controlled_drug: 'Non-controlled drug',
+    not_medication: 'Supplies',
+    perishables: 'Perishables',
+    non_controlled_drug: 'Drug',
     controlled_drug: 'Controlled drug',
   },
   schedule: (s: string) => `Schedule ${s}`,
@@ -378,12 +440,16 @@ export const P = {
   /** COPY-021 N1 (new key): help under the Count permission switch in Manage account. */
   countPermissionHelp:
     'Lets this person do period counts, DEA inventory and count corrections on controlled drugs.',
-  temporaryPasswordSection: 'Temporary password',
+  // COPY-023-024 Rev 2 T1–T5, T20 (PVS-023)
+  temporaryPasswordSection: 'Password',
   tempStatusValid: (when: string, until: string) =>
-    `Not changed yet. Set ${when}. Works until ${until} (clinic time).`,
+    `Still on a temporary password. Set ${when}. Works until ${until} (clinic time).`,
   tempStatusExpired: (when: string) =>
-    `Not changed yet. Set ${when}. Expired after 7 days (clinic time).`,
-  setNewTemporaryPassword: 'Set a new temporary password',
+    `Temporary password expired. It was set ${when} and worked for 7 days (clinic time).`,
+  tempStatusOwn: 'They’ve chosen their own password.',
+  tempStatusDeactivated:
+    'Reactivating this account sets a temporary password for their next sign-in.',
+  setNewTemporaryPassword: 'Set a temporary password',
   accountStatus: 'Account status',
   deactivate: 'Deactivate',
   reactivate: 'Reactivate',
@@ -393,35 +459,46 @@ export const P = {
   vetStartsNo: 'Veterinarian starts at No.',
   vetStartsYes: 'Veterinarian stays at Yes.',
   vetFixedYes: 'Veterinarian is always Yes for this role.',
-  setTempTitle: (name: string) => `Set a new temporary password for ${name}?`,
+  // T6–T10. T7 when the person is still on a temporary password, T8 when they chose their own.
+  setTempTitle: (name: string) => `Set a temporary password for ${name}?`,
   setTempLine:
-    'Their current temporary password will stop working. The new one works for 7 days, and they’ll replace it when they first sign in.',
-  setTempAudit: (you: string) =>
-    `The account history will show ‘Temporary password set by ${you}’. The password itself isn’t saved there.`,
+    'Their temporary password stops working now, and they’re signed out on every device. The new one works for 7 days. They’ll choose their own when they sign in.',
+  setTempLineOwn:
+    'Their own password stops working now, and they’re signed out on every device. The temporary one works for 7 days. They’ll choose a new one when they sign in.',
+  setTempAudit: (you: string, name: string) =>
+    `The account history will show ‘Temporary password set by ${you} for ${name}’. The password itself isn’t saved there.`,
   setTempButton: 'Set temporary password',
   deactivateTitle: (name: string) => `Deactivate ${name}?`,
   deactivateLine: 'They won’t be able to sign in. Their name stays on every record they made.',
   countTurnsOff: 'Count permission turns off.',
   reactivateTitle: (name: string) => `Reactivate ${name}?`,
-  reactivateLine: 'They can sign in again with their existing password.',
+  // T13, T15
+  reactivateLine:
+    'They’ll sign in with the temporary password below, then choose their own. It works for 7 days.',
+  reactivateAudit: (you: string, name: string) =>
+    `The account history will show ‘Reactivated’ and ‘Temporary password set by ${you} for ${name}’. The password itself isn’t saved there.`,
   deleteTitle: (name: string) => `Delete ${name}’s account?`,
   deleteLine:
     'This account never recorded anything, so it can be deleted. This can’t be undone. A line recording the deletion stays in the account history.',
   saved: {
     accountAdded: (name: string) => `Account added for ${name}.`,
     accountSaved: (name: string) => `Changes saved for ${name}.`,
-    tempSet: (name: string) => `New temporary password set for ${name}.`,
+    // T11
+    tempSet: (name: string) =>
+      `Temporary password set for ${name}. They’ve been signed out on every device.`,
     // LAYOUT-014 §4.10 banners
     deactivated: (name: string) =>
       `${name} deactivated. Their account is now under Deactivated accounts.`,
-    reactivated: (name: string) => `${name} reactivated. They can sign in again.`,
+    // T17
+    reactivated: (name: string) =>
+      `${name} reactivated. They can sign in with the temporary password you set.`,
     deleted: (name: string) => `${name}’s account deleted.`,
     clinicDetails: 'Clinic details saved.',
     drugAdded: (drug: string) => `${drug} added to the clinic controlled list.`,
     drugRemoved: (drug: string) => `${drug} removed from the clinic controlled list.`,
-    clinicAdded: (clinic: string) => `${clinic} added.`,
-    notification: (clinic: string, setting: string, on: string) =>
-      `${setting} for ${clinic}: ${on}.`,
+    clinicAdded: (clinic: string) =>
+      `${clinic} added. To assign its Inventory manager, switch to it.`, // AC3
+    notifications: 'Notifications saved.', // CS9
     imSaved: (clinic: string) => `Inventory manager saved for ${clinic}.`,
   },
 
@@ -476,8 +553,9 @@ export const P = {
     `${name} is now ${ROLE_LABELS[role]}. ${clinic} has no Inventory manager, so you have its duties and notifications.`,
   deactivatedImSuccess: (name: string, clinic: string) =>
     `${name} deactivated. ${clinic} has no Inventory manager, so you have its duties and notifications.`,
+  // T16
   reactivatedAs: (name: string, role: Role) =>
-    `${name} reactivated as ${ROLE_LABELS[role]}. They can sign in again.`,
+    `${name} reactivated as ${ROLE_LABELS[role]}. They can sign in with the temporary password you set.`,
   // S7 Manage IM, an active IM (§4.15)
   currentImLabel: 'Current Inventory manager',
   reassignBeforeAssigning: (im: string) =>
@@ -540,13 +618,21 @@ export const P = {
     im_assigned: 'Inventory manager assigned',
     im_replaced: 'Inventory manager replaced',
     im_removed: 'Inventory manager removed',
-    temporary_password_set: (name: string) => `Temporary password set by ${name}`,
+    // T12
+    temporary_password_set: (admin: string, person: string) =>
+      `Temporary password set by ${admin} for ${person}`,
+    // COPY-023b H1–H3: the person acts on their own account.
+    password_changed: (person: string) => `Password changed by ${person}`,
+    password_reset: (person: string) => `Password reset by ${person}`,
+    temporary_password_replaced: (person: string) => `Temporary password replaced by ${person}`,
+    // COPY-027 AS16.
+    signed_out_other_devices: (person: string) => `Signed out on other devices by ${person}`,
     clinic_added: 'Clinic added',
     setting_changed: '',
     controlled_drug_added: 'Added to clinic controlled list',
     controlled_drug_removed: 'Removed from clinic controlled list',
     notification_toggled: 'Notification',
-  } as Record<string, string | ((name: string) => string)>,
+  } as Record<string, string | ((...names: string[]) => string)>,
   fields: {
     name: 'Clinic name',
     address: 'Clinic address',
@@ -582,12 +668,13 @@ export const P = {
   saveClinicDetails: 'Save clinic details',
   controlledList: 'Clinic controlled list',
   controlledListHelp:
-    'Drugs this clinic treats as controlled, in addition to the federal DEA list, for example to follow state law. A reason is required for each change.',
+    'Drugs this clinic treats as controlled substances, in addition to the federal DEA list. A reason is required for each change.', // COPY-027 C1 ⚠
   addDrug: 'Add drug',
   removeFromList: 'Remove from list',
   removeEntries: 'Removed drugs',
   noClinicDrugsTitle: 'No drugs added by this clinic',
-  noClinicDrugsLine: 'Add a drug here if your state controls it but the federal list doesn’t.',
+  noClinicDrugsLine:
+    'Add a drug here if this clinic treats it as a controlled substance but the federal DEA list doesn’t.', // COPY-027 S2 ⚠
   settingsHistory: 'Settings history',
   drugName: 'Drug name',
   scheduleField: 'Schedule',
@@ -606,12 +693,20 @@ export const P = {
   enterDrugName: 'Enter the drug name',
   enterReason: 'Enter a reason',
 
-  // S7 Clinics
-  clinicsTitle: 'Clinics',
+  // PVS-027 Clinic settings takes over S7 Clinics (COPY-027 §2A, §2C).
+  settingsForClinic: (clinic: string, canSwitch: boolean) =>
+    canSwitch
+      ? `Settings for ${clinic}. To change another clinic, switch to it first.`
+      : `Settings for ${clinic}.`, // CS2
+  notificationsTitle: 'Notifications', // CS4
+  notificationsHelp:
+    'These go to the Inventory manager, or to you if there isn’t one. They start sending in a later release.', // CS5
+  saveNotifications: 'Save notifications', // CS8
+  addClinicOnComputer: 'To add a clinic, use the program on a computer.', // AC4
+
+  // S7 Clinics (the page is gone; its dialogs and labels moved)
   addClinic: 'Add clinic',
   noImBadge: 'No Inventory manager: Owner covers',
-  notificationsHelp:
-    'These settings are saved now. Notifications will start sending in a later release.',
   addClinicLine:
     'Low-stock and expiration notifications start on. Until you assign an Inventory manager, you cover that role.',
   manageImTitle: (clinic: string) => `Inventory manager for ${clinic}`,
@@ -623,7 +718,6 @@ export const P = {
   imVetNote:
     'If they’re a Veterinarian, that stays Yes. Otherwise it starts at No. You can change it later in Users and roles.',
   save: 'Save',
-  toggleName: (setting: string, clinic: string) => `${setting} – ${clinic}`,
 } as const;
 
 export type PasswordMessageKey =
@@ -631,6 +725,11 @@ export type PasswordMessageKey =
   | 'confirm_empty'
   | 'password_too_short'
   | 'password_too_long'
-  | 'password_too_long_to_store'
   | 'confirm_mismatch'
-  | 'password_same_as_temporary';
+  | 'password_same_as_temporary'
+  | 'password_characters'
+  | 'password_characters_check'
+  | 'password_same_as_current'
+  | 'current_empty'
+  | 'current_wrong'
+  | 'current_too_many';

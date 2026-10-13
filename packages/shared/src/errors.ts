@@ -13,8 +13,11 @@ const FIELD_CODES: Record<string, FieldProblem> = {
   password_empty: { field: 'password', message: P.password_empty },
   password_too_short: { field: 'password', message: P.password_too_short },
   password_too_long: { field: 'password', message: P.password_too_long },
-  password_too_long_to_store: { field: 'password', message: P.password_too_long_to_store },
   password_same_as_temporary: { field: 'password', message: P.password_same_as_temporary },
+  password_characters: { field: 'password', message: P.password_characters },
+  password_same_as_current: { field: 'password', message: P.password_same_as_current },
+  password_characters_check: { field: 'current', message: P.password_characters_check },
+  current_empty: { field: 'current', message: P.current_empty },
   'invalid:name': { field: 'name', message: P.enterName },
   'invalid:email': { field: 'email', message: P.enterEmailField },
   'invalid:is_vet': { field: 'is_vet', message: P.chooseYesNo },
@@ -34,7 +37,46 @@ export function pvsCode(message: string | null | undefined): string | null {
   return m ? m[1]! : null;
 }
 
+/** The outcome of `change_own_password` for the web and phone forms. */
+export type OwnPasswordOutcome =
+  | { kind: 'saved' }
+  | { kind: 'field'; field: 'current' | 'password'; message: string }
+  | { kind: 'general' };
+
+/** The server's explicit success result. */
+export const OWN_PASSWORD_SAVED = 'password_changed';
+
+/**
+ * Reads the `change_own_password` RPC response. Only the explicit success result counts as saved.
+ * An empty, null or unknown result (including an empty 204 from a stale API schema cache) is a
+ * failure, and so is an unknown error: both show the general error copy, never "Password saved".
+ */
+export function interpretOwnPasswordResult(
+  data: unknown,
+  error: { message?: string | null } | null | undefined,
+): OwnPasswordOutcome {
+  if (error) {
+    const f = fieldProblemFor(error.message);
+    return f && (f.field === 'current' || f.field === 'password')
+      ? { kind: 'field', field: f.field, message: f.message }
+      : { kind: 'general' };
+  }
+  if (data === 'current_wrong' || data === 'current_too_many')
+    return { kind: 'field', field: 'current', message: P[data] };
+  if (data === OWN_PASSWORD_SAVED) return { kind: 'saved' };
+  return { kind: 'general' };
+}
+
 export function fieldProblemFor(message: string | null | undefined): FieldProblem | null {
   const code = pvsCode(message);
   return code ? (FIELD_CODES[code] ?? null) : null;
+}
+
+/** PVS-027: sign_out_other_devices returns this on success; anything else is a failure. */
+export const SIGNED_OUT_OTHERS = 'signed_out';
+export function signedOutOthers(
+  data: unknown,
+  error: { message?: string | null } | null | undefined,
+): boolean {
+  return !error && data === SIGNED_OUT_OTHERS;
 }

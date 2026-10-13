@@ -185,12 +185,21 @@ export async function accountStatus(_p: ActionState, f: FormData): Promise<Actio
     }));
   } else if (op === 'reactivate') {
     // §4.7, §4.9 item 4: every reactivation carries the chosen role; none is a refusal.
+    // BRIEF-023 R6: and a temporary password; both problems come back from one press.
     role = asRole(s(f, 'role'));
-    if (!role) return { errors: { role: P.chooseRoleFor(name) }, stamp: Date.now() };
+    const pw = s(f, 'temporary_password');
+    const problem = checkNewPassword(pw);
+    if (!role || problem) {
+      const errors: Record<string, string> = {};
+      if (!role) errors.role = P.chooseRoleFor(name);
+      if (problem) errors.temporary_password = P[problem];
+      return { errors, stamp: Date.now() };
+    }
     ({ error } = await supabase.rpc('reactivate_account', {
       p_clinic: clinicId,
       p_account: s(f, 'account_id'),
       p_role: role,
+      p_temporary_password: pw,
     }));
   } else if (op === 'delete') {
     ({ error } = await supabase.rpc('delete_account', {
@@ -200,7 +209,11 @@ export async function accountStatus(_p: ActionState, f: FormData): Promise<Actio
   } else return { banner: P.serverRefusal };
   revalidatePath('/app/users');
   if (error) {
-    const r = await refusal(error, { clinicId, clinicName, accountName: name });
+    const r = await refusal(
+      error,
+      { clinicId, clinicName, accountName: name },
+      'temporary_password',
+    );
     if (r.errors?.role) r.errors.role = P.chooseRoleFor(name);
     return { ...r, stamp: Date.now() };
   }
@@ -238,6 +251,8 @@ export async function loadAccountHistory(
   from: string | null,
   to: string | null,
   limit: number,
+  /** LAYOUT-027b: one person's lines only (Manage). Omitted on the Users page. */
+  account?: string,
 ): Promise<HistoryResult> {
   const { clinicId } = await ctx();
   if (!isHistoryRange(range)) return { ok: false, refused: true };
@@ -248,6 +263,7 @@ export async function loadAccountHistory(
     p_from: range === 'custom' ? from : null,
     p_to: range === 'custom' ? to : null,
     p_limit: Math.max(1, Math.min(1000, Math.floor(limit) || 25)),
+    ...(account ? { p_account: account } : {}),
   });
   if (error) return { ok: false, refused: !!pvsCode(error.message) };
   return { ok: true, data: data as HistoryData };

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chooseClinic, signOut } from '@/app/app/auth-actions';
+import { AddClinicForm } from './ClinicDialogs';
 import { CancelButton, Dialog } from './Dialog';
 import { Badge, Icon } from './ui';
 
@@ -12,7 +13,6 @@ const NAV: Record<string, { href: string; label: string }> = {
   inventory: { href: '/app/inventory', label: P.nav.inventory },
   users: { href: '/app/users', label: P.nav.users },
   settings: { href: '/app/settings', label: P.nav.settings },
-  clinics: { href: '/app/clinics', label: P.nav.clinics },
 };
 
 export function ClinicRows({
@@ -74,9 +74,20 @@ export function ClinicRows({
   );
 }
 
-export function AccountMenu({ name, role }: { name: string; role: Role }) {
+/** PVS-027: the first item opens Account settings (details, Change password, Sign out other
+ * devices) for every role. The shell only renders once a temporary password is replaced (S1b). */
+export function AccountMenu({
+  name,
+  role,
+  accountSettings = true,
+}: {
+  name: string;
+  role: Role;
+  accountSettings?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
@@ -94,6 +105,7 @@ export function AccountMenu({ name, role }: { name: string; role: Role }) {
   return (
     <div className="account-menu" ref={ref}>
       <button
+        ref={buttonRef}
         type="button"
         className="account-button"
         aria-expanded={open}
@@ -112,6 +124,13 @@ export function AccountMenu({ name, role }: { name: string; role: Role }) {
       </button>
       {open ? (
         <div className="menu-popover">
+          {/* LAYOUT-027 §2 D: first item, same look as Sign out. */}
+          {accountSettings ? (
+            <Link href="/app/account" className="btn btn-tertiary" onClick={() => setOpen(false)}>
+              <Icon name="user" />
+              {P.accountSettings}
+            </Link>
+          ) : null}
           <form action={signOut}>
             <button type="submit" className="btn btn-tertiary">
               <Icon name="log-out" />
@@ -188,6 +207,12 @@ export function AppShell({
   const params = useSearchParams();
   const router = useRouter();
   const [switchOpen, setSwitchOpen] = useState(false);
+  // PVS-027: Add clinic lives in the switcher (web only); the dialog shows its form in place.
+  const [adding, setAdding] = useState(false);
+  const closeSwitcher = () => {
+    setSwitchOpen(false);
+    setAdding(false);
+  };
   const [navOpen, setNavOpen] = useState(false);
   const switched = params.get('switched');
   const switchedClinic = switched ? clinics.find((c) => c.id === switched) : undefined;
@@ -274,19 +299,47 @@ export function AppShell({
         </main>
       </div>
       {canSwitch ? (
-        <Dialog open={switchOpen} onClose={() => setSwitchOpen(false)} title={P.switchClinicTitle}>
-          <p className="muted font-small" style={{ marginBottom: 'var(--space-4)' }}>
-            {P.switchClinicHelp}
-          </p>
-          <ClinicRows
-            clinics={clinics}
-            currentId={clinic.id}
-            back={back}
-            onCurrent={() => setSwitchOpen(false)}
-          />
-          <div className="dialog-actions">
-            <CancelButton onClick={() => setSwitchOpen(false)} />
-          </div>
+        <Dialog
+          open={switchOpen}
+          onClose={closeSwitcher}
+          title={adding ? P.addClinic : P.switchClinicTitle}
+        >
+          {adding ? (
+            <AddClinicForm
+              onDone={(m) => {
+                closeSwitcher();
+                setToast(m);
+              }}
+              onCancel={() => setAdding(false)}
+            />
+          ) : (
+            <>
+              <p className="muted font-small" style={{ marginBottom: 'var(--space-4)' }}>
+                {P.switchClinicHelp}
+              </p>
+              <ClinicRows
+                clinics={clinics}
+                currentId={clinic.id}
+                back={back}
+                onCurrent={closeSwitcher}
+              />
+              {role === 'owner' ? (
+                <div className="switcher-add" style={{ marginTop: 'var(--space-4)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setAdding(true)}
+                  >
+                    <Icon name="plus" />
+                    {P.addClinic}
+                  </button>
+                </div>
+              ) : null}
+              <div className="dialog-actions">
+                <CancelButton onClick={closeSwitcher} />
+              </div>
+            </>
+          )}
         </Dialog>
       ) : null}
       {toast ? (

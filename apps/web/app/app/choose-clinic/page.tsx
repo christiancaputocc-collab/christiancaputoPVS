@@ -12,7 +12,8 @@ export default async function ChooseClinicPage() {
     <>
       <AppBar>
         <span className="appbar-spacer" />
-        <AccountMenu name={session.name} role={session.role} />
+        {/* PVS-027: Account settings needs a chosen clinic (its Clinic line), so S2 shows Sign out only. */}
+        <AccountMenu name={session.name} role={session.role} accountSettings={false} />
       </AppBar>
       <main id="main" className="content">
         <div className="content-inner" style={{ maxWidth: 'var(--layout-dialog-max)' }}>

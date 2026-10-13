@@ -96,7 +96,7 @@ export function ClinicRows({ onPick, busy }: { onPick: (id: string) => void; bus
   );
 }
 
-/** G1 phone app bar: mark, clinic context, Switch (Owner with 2+ clinics), account. */
+/** G1 phone app bar: mark, clinic context, Switch (Owner, always: PVS-027), account. */
 export function AppBar({
   back,
   noClinic,
@@ -108,7 +108,8 @@ export function AppBar({
   const insets = useSafeAreaInsets();
   const [account, setAccount] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const canSwitch = me?.role === 'owner' && (me?.clinics.length ?? 0) > 1 && !noClinic;
+  // PVS-027 (owner 16:20 CT): the Owner always gets the switcher, even with one clinic.
+  const canSwitch = me?.role === 'owner' && !noClinic;
   return (
     <View>
       <StatusBar style="light" />
@@ -231,6 +232,19 @@ export function AppBar({
             </Body>
           ) : null}
         </View>
+        {/* PVS-027: above Sign out, same style. Not reachable on a temporary password (S1b). */}
+        {me && !me.must_change_password ? (
+          <Button
+            kind="secondary"
+            icon="user"
+            label={P.accountSettings}
+            full
+            onPress={() => {
+              setAccount(false);
+              router.push('/account');
+            }}
+          />
+        ) : null}
         <Button
           kind="secondary"
           icon="log-out"
@@ -264,6 +278,10 @@ export function AppBar({
             }}
           />
         </ScrollView>
+        {/* PVS-027: Add clinic is on the web only; the phone says so. */}
+        <Body small muted>
+          {P.addClinicOnComputer}
+        </Body>
         <Button kind="secondary" label={P.cancel} onPress={() => setSwitching(false)} full />
       </Sheet>
     </View>

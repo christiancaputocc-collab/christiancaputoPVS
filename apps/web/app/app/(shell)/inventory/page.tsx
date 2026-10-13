@@ -1,4 +1,10 @@
-import { P, filterInventory, sortInventory, type InventoryRow } from '@pvs/shared';
+import {
+  P,
+  filterInventory,
+  normalizeProductGroup,
+  sortInventory,
+  type InventoryRow,
+} from '@pvs/shared';
 import Link from 'next/link';
 import {
   Banner,
@@ -42,7 +48,8 @@ export default async function InventoryPage({
   }
   const all = sortInventory((rowsRes.data ?? []) as InventoryRow[]);
   const locations = (locRes.data ?? []) as { id: string; name: string }[];
-  const filters = { location: sp.location ?? null, group: sp.group ?? null };
+  // BRIEF-024: an unknown group in the address is ignored (All), not an empty list.
+  const filters = { location: sp.location ?? null, group: normalizeProductGroup(sp.group ?? null) };
   const rows = filterInventory(all, filters);
   const limit = Math.max(PAGE, Number(sp.limit ?? PAGE) || PAGE);
   const shown = rows.slice(0, limit);

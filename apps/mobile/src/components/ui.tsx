@@ -33,6 +33,8 @@ const ICONS = {
   'arrow-right-left': require('../../assets/icons/arrow-right-left.png'),
   check: require('../../assets/icons/check.png'),
   lock: require('../../assets/icons/lock.png'),
+  // LAYOUT-023b §1: the Change password item (lucide key-round, exported like the others).
+  'key-round': require('../../assets/icons/key-round.png'),
 } satisfies Record<string, ImageSourcePropType>;
 export type IconName = keyof typeof ICONS;
 

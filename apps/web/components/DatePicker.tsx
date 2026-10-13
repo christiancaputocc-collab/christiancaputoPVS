@@ -30,7 +30,7 @@ import { Icon } from './ui';
 
 /** The compact layout (G2): below 48rem the picker is a bottom sheet (LAYOUT-016 §4.6). */
 const COMPACT = '(max-width: 47.99rem)';
-function useCompact(): boolean {
+export function useCompact(): boolean {
   return useSyncExternalStore(
     (cb) => {
       const m = window.matchMedia(COMPACT);
