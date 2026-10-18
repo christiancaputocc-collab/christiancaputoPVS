@@ -1,12 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { P, fieldProblemFor, pvsCode, screensFor, timeZoneDisplay, TIME_ZONES } from '@pvs/shared';
 import { saveNotifications } from '@/app/app/(shell)/settings/clinicActions';
 import { changeOwnPassword, signOutOtherDevices } from '@/app/app/auth-actions';
-import { accountStatus, setTemporaryPassword } from '@/app/app/(shell)/users/actions';
-import { whatChanged, type AuditLine } from '@/components/History';
+import { accountStatus, addAccount, setTemporaryPassword } from '@/app/app/(shell)/users/actions';
+import { HistoryList, whatChanged, type AuditLine } from '@/components/History';
 
 /**
  * Build-023 (rewritten in PVS-027): the server actions run against a stub Supabase client. Only the
@@ -41,6 +43,14 @@ const form = (v: Record<string, string>) => {
 };
 const GOOD = 'correct horse battery';
 const EMOJI = 'correct horse 🐴 battery';
+/** Stored history text that must not leak into a password line (QA-027 Low 3). */
+const STORED_OLD = 'stored-old-value';
+const STORED_NEW = 'stored-new-value';
+/** The list a person sees: the table and the card, not only `whatChanged`'s sentence. */
+const historyHtml = (row: AuditLine) =>
+  renderToStaticMarkup(createElement(HistoryList, { lines: [row], timeZone: 'America/Chicago' }));
+const historyCells = (html: string) =>
+  [...html.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.trim());
 
 /**
  * Every label the screens can show, walked from the copy table. Functions are called with several
@@ -174,6 +184,21 @@ describe('temporary passwords (build-023, T6–T11)', () => {
     }
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('the IM sends the same call and sees the same success', async () => {
+    asRole('inventory_manager');
+    rpc.mockResolvedValue({ data: null, error: null });
+    const r = await setTemporaryPassword(
+      {},
+      form({ account_id: 'a1', account_name: 'Test Tech', temporary_password: GOOD }),
+    );
+    expect(rpc).toHaveBeenCalledWith('set_temporary_password', {
+      p_clinic: 'clinic-a',
+      p_account: 'a1',
+      p_temporary_password: GOOD,
+    });
+    expect(r.done).toBe(true);
+    expect(r.success).toBe(P.saved.tempSet('Test Tech'));
+  });
   it('sends the chosen password for this clinic and shows T11 on success', async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const r = await setTemporaryPassword(
@@ -299,6 +324,15 @@ describe('change your own password on web (COPY-023b A1–A19)', () => {
     rpc.mockResolvedValue({ data: 'password_changed', error: null });
     expect(await own('old password 1', GOOD)).toEqual({ done: true });
   });
+  it('the IM is saved on the same result and the same call', async () => {
+    asRole('inventory_manager');
+    rpc.mockResolvedValue({ data: 'password_changed', error: null });
+    expect(await own('old password 1', GOOD)).toEqual({ done: true });
+    expect(rpc).toHaveBeenCalledWith('change_own_password', {
+      p_current_password: 'old password 1',
+      p_new_password: GOOD,
+    });
+  });
   it('empty-result guard: null, empty or unknown data shows the general error, never saved', async () => {
     for (const data of [null, undefined, '', 'something_else']) {
       rpc.mockResolvedValue({ data, error: null });
@@ -343,32 +377,86 @@ describe('Account history password lines (COPY-023b H1–H3, COPY-027 AS16)', ()
     recorded_at: '2026-10-13T15:00:00Z',
     target_name: target,
     field: null,
-    old_value: 'x',
-    new_value: 'y',
+    old_value: STORED_OLD,
+    new_value: STORED_NEW,
     reason: null,
   });
   it('names the person once, with no old or new value', () => {
-    expect(whatChanged(line('password_changed'))).toBe('Password changed by Test Vet');
-    expect(whatChanged(line('password_reset'))).toBe('Password reset by Test Vet');
-    expect(whatChanged(line('temporary_password_replaced'))).toBe(
-      'Temporary password replaced by Test Vet',
-    );
-    expect(whatChanged(line('signed_out_other_devices'))).toBe(
-      'Signed out on other devices by Test Vet',
-    );
+    const expected: Record<string, string> = {
+      password_changed: 'Password changed by Test Vet',
+      password_reset: 'Password reset by Test Vet',
+      temporary_password_replaced: 'Temporary password replaced by Test Vet',
+      signed_out_other_devices: 'Signed out on other devices by Test Vet',
+    };
+    for (const [action, sentence] of Object.entries(expected)) {
+      const row = line(action);
+      const text = whatChanged(row);
+      expect(text).toBe(sentence);
+      expect(text).not.toContain(STORED_OLD);
+      expect(text).not.toContain(STORED_NEW);
+      const html = historyHtml(row);
+      expect(historyCells(html)).toEqual(['Test Vet', sentence, P.dash, P.dash, P.dash]);
+      expect(html).not.toContain(STORED_OLD);
+      expect(html).not.toContain(STORED_NEW);
+      expect(html).not.toContain('→');
+    }
+  });
+  it('a line that does store values still shows them', () => {
+    const row: AuditLine = {
+      ...line('role_changed', 'Test Tech'),
+      actor_name: 'Test Owner',
+      field: 'role',
+      old_value: 'technician',
+      new_value: 'veterinarian',
+    };
+    const html = historyHtml(row);
+    expect(historyCells(html)).toEqual([
+      'Test Owner',
+      'Test Tech – Role',
+      'Technician without controlled permissions',
+      'Veterinarian',
+      P.dash,
+    ]);
+    expect(html).toContain('Technician without controlled permissions → Veterinarian');
   });
   it('falls back to the actor when no target is stored', () => {
     const l = { ...line('password_reset', null), actor_name: 'Test Actor' };
+    expect(l.target_name).toBeNull();
+    expect(l.actor_name).toBe('Test Actor');
     expect(whatChanged(l)).toBe('Password reset by Test Actor');
+    expect(historyCells(historyHtml(l))).toEqual([
+      'Test Actor',
+      'Password reset by Test Actor',
+      P.dash,
+      P.dash,
+      P.dash,
+    ]);
     // with a target stored, the target is named, not the actor
-    expect(
-      whatChanged({ ...line('password_reset', 'Test Target'), actor_name: 'Test Actor' }),
-    ).toBe('Password reset by Test Target');
+    const named = { ...line('password_reset', 'Test Target'), actor_name: 'Test Actor' };
+    expect(named.actor_name).not.toBe(named.target_name);
+    expect(whatChanged(named)).toBe('Password reset by Test Target');
+    expect(historyCells(historyHtml(named))).toEqual([
+      'Test Actor',
+      'Password reset by Test Target',
+      P.dash,
+      P.dash,
+      P.dash,
+    ]);
   });
   it('a temporary password line names the admin and the person', () => {
-    expect(
-      whatChanged({ ...line('temporary_password_set', 'Test Tech'), actor_name: 'Test Owner' }),
-    ).toBe('Temporary password set by Test Owner for Test Tech');
+    const row = { ...line('temporary_password_set', 'Test Tech'), actor_name: 'Test Owner' };
+    expect(whatChanged(row)).toBe('Temporary password set by Test Owner for Test Tech');
+    const html = historyHtml(row);
+    expect(historyCells(html)).toEqual([
+      'Test Owner',
+      'Temporary password set by Test Owner for Test Tech',
+      P.dash,
+      P.dash,
+      P.dash,
+    ]);
+    expect(html).not.toContain(STORED_OLD);
+    expect(html).not.toContain(STORED_NEW);
+    expect(html).not.toContain('→');
   });
 });
 
@@ -397,15 +485,40 @@ describe('Sign out other devices (PVS-027, COPY-027 AS16)', () => {
       id: 9,
       category: 'account',
       action: 'signed_out_other_devices',
-      actor_name: 'Test Tech',
+      actor_name: 'Test Actor',
       recorded_at: '2026-10-13T15:00:00Z',
       target_name: 'Test Tech',
       field: null,
-      old_value: null,
-      new_value: null,
+      old_value: STORED_OLD,
+      new_value: STORED_NEW,
       reason: null,
     };
-    expect(whatChanged(l)).toBe('Signed out on other devices by Test Tech');
+    const text = whatChanged(l);
+    expect(text).toBe('Signed out on other devices by Test Tech');
+    expect(text).not.toContain(STORED_OLD);
+    expect(text).not.toContain(STORED_NEW);
+    expect(text).not.toContain('Test Actor');
+    const html = historyHtml(l);
+    expect(historyCells(html)).toEqual([
+      'Test Actor',
+      'Signed out on other devices by Test Tech',
+      P.dash,
+      P.dash,
+      P.dash,
+    ]);
+    expect(html).not.toContain(STORED_OLD);
+    expect(html).not.toContain(STORED_NEW);
+    expect(html).not.toContain('→');
+  });
+  it('the IM and the Owner get the same success', async () => {
+    for (const role of ['inventory_manager', 'owner']) {
+      asRole(role);
+      rpc.mockClear();
+      rpc.mockResolvedValue({ data: 'signed_out', error: null });
+      expect(await signOutOtherDevices()).toEqual({ done: true });
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('sign_out_other_devices');
+    }
   });
 });
 
@@ -451,5 +564,110 @@ describe('Notifications save (PVS-027, LAYOUT-027 §2 A)', () => {
     asRole('owner');
     rpc.mockResolvedValue({ data: null, error: { message: 'pvs:invalid:name' } });
     expect((await save()).errors).toEqual({ name: P.enterName });
+  });
+  it('both switches on are sent as true, and anything else as false', async () => {
+    asRole('owner');
+    const on = await saveNotifications(
+      {},
+      form({ clinic_id: 'clinic-a', notify_low_stock: 'on', notify_expiring: 'on' }),
+    );
+    expect(rpc).toHaveBeenCalledWith('set_clinic_notifications', {
+      p_clinic: 'clinic-a',
+      p_low_stock: true,
+      p_expiring: true,
+    });
+    expect(on.done).toBe(true);
+    expect(on.success).toBe('Notifications saved.');
+    rpc.mockClear();
+    const off = await saveNotifications(
+      {},
+      form({ clinic_id: 'clinic-a', notify_low_stock: 'off', notify_expiring: '' }),
+    );
+    expect(rpc).toHaveBeenCalledWith('set_clinic_notifications', {
+      p_clinic: 'clinic-a',
+      p_low_stock: false,
+      p_expiring: false,
+    });
+    expect(off.success).toBe('Notifications saved.');
+  });
+});
+
+describe('add account per role (QA-027 Low 4)', () => {
+  beforeEach(() => {
+    rpc.mockReset();
+    rpc.mockResolvedValue({ data: null, error: null });
+  });
+  it('the IM adds a technician and is refused an Inventory manager', async () => {
+    asRole('inventory_manager');
+    const ok = await addAccount(
+      {},
+      form({
+        name: 'Test Tech',
+        email: 'tech@example.com',
+        role: 'technician',
+        temporary_password: GOOD,
+      }),
+    );
+    expect(rpc).toHaveBeenCalledWith('add_account', {
+      p_clinic: 'clinic-a',
+      p_name: 'Test Tech',
+      p_email: 'tech@example.com',
+      p_role: 'technician',
+      p_temporary_password: GOOD,
+      p_is_vet: null,
+    });
+    expect(ok.done).toBe(true);
+    expect(ok.success).toBe('Account added for Test Tech.');
+    rpc.mockClear();
+    const refused = await addAccount(
+      {},
+      form({
+        name: 'New IM',
+        email: 'im@example.com',
+        role: 'inventory_manager',
+        is_vet: 'no',
+        temporary_password: GOOD,
+      }),
+    );
+    expect(refused.errors).toEqual({ role: P.chooseARole });
+    expect(refused.done).toBeUndefined();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('the Owner adds an Inventory manager', async () => {
+    asRole('owner');
+    const r = await addAccount(
+      {},
+      form({
+        name: 'New IM',
+        email: 'im@example.com',
+        role: 'inventory_manager',
+        is_vet: 'yes',
+        temporary_password: GOOD,
+      }),
+    );
+    expect(rpc).toHaveBeenCalledWith('add_account', {
+      p_clinic: 'clinic-a',
+      p_name: 'New IM',
+      p_email: 'im@example.com',
+      p_role: 'inventory_manager',
+      p_temporary_password: GOOD,
+      p_is_vet: true,
+    });
+    expect(r.done).toBe(true);
+    expect(r.success).toBe('Account added for New IM.');
+  });
+  it('a veterinarian is refused before the server', async () => {
+    asRole('veterinarian');
+    const r = await addAccount(
+      {},
+      form({
+        name: 'Test Tech',
+        email: 'tech@example.com',
+        role: 'technician',
+        temporary_password: GOOD,
+      }),
+    );
+    expect(r.errors).toEqual({ role: P.chooseARole });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
