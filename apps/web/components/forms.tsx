@@ -76,7 +76,7 @@ export function FieldError({ message }: { message?: string }) {
 
 interface FieldProps {
   name: string;
-  label: string;
+  label: ReactNode;
   help?: string;
   error?: string;
   children: (ids: { id: string; describedBy?: string }) => ReactNode;
@@ -358,6 +358,7 @@ export function SubmitButton({
   kind = 'primary',
   full,
   busyLabel = P.saving,
+  form,
 }: {
   children: ReactNode;
   pending: boolean;
@@ -365,6 +366,8 @@ export function SubmitButton({
   full?: boolean;
   /** The label while busy (default "Saving…"). */
   busyLabel?: string;
+  /** The form it submits, when it sits outside it (a dialog's fixed footer). */
+  form?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const restWidth = useRef(0);
@@ -384,6 +387,7 @@ export function SubmitButton({
       <button
         ref={ref}
         type="submit"
+        form={form}
         className={`btn btn-${kind}${full ? ' btn-full' : ''}`}
         aria-busy={pending || undefined}
         aria-disabled={pending || undefined}

@@ -1,16 +1,26 @@
 import {
   formatDate,
   formatDateTimeInZone,
+  formatDisplayDate,
+  formatQuantity,
   isAdminRole,
+  isDrugGroup,
+  isProductGroup,
+  itemLabel,
   P,
   sortInventory,
+  switchHistoryLine,
   type InventoryRow,
   type ItemDetail,
 } from '@pvs/shared';
 import Link from 'next/link';
 import { displayValue } from '@/components/History';
+import { MakerLine } from '@/components/ItemName';
 import { NotAvailable } from '@/components/NotAvailable';
+import { PendingSwitch } from '@/components/PendingSwitch';
+import { ScheduleSwitchButton } from '@/components/ScheduleSwitchButton';
 import {
+  Banner,
   BelowReorderTag,
   ExpiryTag,
   Icon,
@@ -20,9 +30,17 @@ import {
 } from '@/components/ui';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
+import { clinicClock, loadPendingSwitch } from '@/lib/switchData';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 20;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const SWITCH_FIELDS = new Set([
+  'switch_scheduled',
+  'switch_scheduled_exempt',
+  'switch_canceled',
+  'switch_done',
+]);
 
 export default async function ItemDetailPage({
   params,
@@ -53,9 +71,19 @@ export default async function ItemDetailPage({
   const lots = sortInventory((lotData ?? []) as InventoryRow[]);
   const admin = isAdminRole(role);
   const controlled = it.product_group === 'controlled_drug';
+  const drug = isDrugGroup(it.product_group);
+  const label = itemLabel({
+    name: it.name,
+    product_group: it.product_group,
+    strength: it.strength,
+    dosage_form: it.dosage_form,
+  });
 
+  // PVS-028a addendum: the pending switch (every role, §3.12) and clinic time for the dialog.
+  const clock = await clinicClock(clinic.id);
+  const pending = await loadPendingSwitch(itemId, clock.timeZone);
   // History only for IM and Owner (decision 28, check 36): not queried, not sent for others.
-  let timeZone = 'America/Chicago';
+  const timeZone = clock.timeZone;
   let moves: {
     id: number;
     change: number;
@@ -71,33 +99,41 @@ export default async function ItemDetailPage({
     field: string;
     old_value: string | null;
     new_value: string | null;
-    reason: string;
+    reason: string | null;
   }[] = [];
   const movesLimit = Math.max(PAGE, Number(sp.moves ?? PAGE) || PAGE);
   const changesLimit = Math.max(PAGE, Number(sp.changes ?? PAGE) || PAGE);
   let moreMoves = false;
   let moreChanges = false;
   if (admin) {
-    const { data: c } = await supabase
-      .from('clinics')
-      .select('time_zone')
-      .eq('id', clinic.id)
-      .single();
-    timeZone = c?.time_zone ?? timeZone;
     const ids = lots.map((l) => l.stock_lot_id);
     if (ids.length) {
-      const { data } = await supabase
-        .from('stock_movements')
-        .select('id, change, reason, recorded_by_name, recorded_at, stock_lot_id')
-        .in('stock_lot_id', ids)
-        .order('recorded_at', { ascending: false })
-        .order('id', { ascending: false })
-        .limit(movesLimit + 1);
-      moves = data ?? [];
+      // Count history: stock changes plus the controlled log's opening lines (A4a, S34), which
+      // live in their own table so they never count twice toward on hand.
+      const [{ data }, { data: opening }] = await Promise.all([
+        supabase
+          .from('stock_movements')
+          .select('id, change, reason, recorded_by_name, recorded_at, stock_lot_id')
+          .in('stock_lot_id', ids)
+          .order('recorded_at', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(movesLimit + 1),
+        supabase
+          .from('controlled_log')
+          .select('id, change, reason, recorded_by_name, recorded_at, stock_lot_id')
+          .eq('item_id', itemId)
+          .order('recorded_at', { ascending: false })
+          .limit(movesLimit + 1),
+      ]);
+      moves = [...(data ?? []), ...(opening ?? []).map((o) => ({ ...o, id: -Number(o.id) }))].sort(
+        (a, b) =>
+          a.recorded_at === b.recorded_at ? b.id - a.id : a.recorded_at < b.recorded_at ? 1 : -1,
+      );
       moreMoves = moves.length > movesLimit;
       moves = moves.slice(0, movesLimit);
     }
-    if (controlled) {
+    {
+      // PVS-028a: the change history now covers every item (an Add writes "Item added").
       const { data } = await supabase
         .from('item_changes')
         .select('id, changed_by_name, changed_at, field, old_value, new_value, reason')
@@ -130,13 +166,73 @@ export default async function ItemDetailPage({
           {P.backToInventory}
         </Link>
       </div>
+      {sp.saved === 'item_added' ? (
+        <Banner kind="success" title={P.saved.itemAdded(label)} focus />
+      ) : null}
+      {sp.saved === 'item_saved' ? <Banner kind="success" title={P.saved.itemSaved} focus /> : null}
+      {sp.saved === 'switch_scheduled' && isProductGroup(sp.to ?? '') && ISO.test(sp.date ?? '') ? (
+        <Banner
+          kind="success"
+          title={P.saved.switchScheduled(
+            label,
+            P.productGroups[sp.to as keyof typeof P.productGroups],
+            formatDisplayDate(sp.date!),
+          )}
+          focus
+        />
+      ) : null}
+      {sp.saved === 'switch_done' && isProductGroup(sp.to ?? '') ? (
+        <Banner
+          kind="success"
+          title={P.saved.switchDone(label, P.productGroups[sp.to as keyof typeof P.productGroups])}
+          focus
+        />
+      ) : null}
+      {sp.saved === 'switch_canceled' ? (
+        <Banner kind="success" title={P.saved.switchCanceled} focus />
+      ) : null}
       <div className="section">
-        <h1 tabIndex={-1}>{it.name}</h1>
+        <div className="page-head pv-head">
+          <h1 tabIndex={-1}>{label}</h1>
+          {admin ? (
+            <div className="pv-actions">
+              {!pending ? (
+                <ScheduleSwitchButton
+                  today={clock.today}
+                  item={{
+                    id: itemId,
+                    label,
+                    group: it.product_group,
+                    ndc: it.ndc,
+                    strength: it.strength,
+                    dosage_form: it.dosage_form,
+                    schedule: it.schedule,
+                    units_per_container: it.units_per_container,
+                    hasLots: lots.length > 0,
+                  }}
+                />
+              ) : null}
+              <Link href={`/app/inventory/${itemId}/edit`} className="btn btn-secondary">
+                {P.editItem}
+              </Link>
+            </div>
+          ) : null}
+        </div>
+        <MakerLine maker={it.manufacturer} />
         <div className="badge-row">
           <ProductGroupBadge group={it.product_group} />
           {it.schedule ? <ScheduleBadge schedule={it.schedule} /> : null}
           {it.below_reorder_point ? <BelowReorderTag /> : null}
         </div>
+        {pending ? (
+          <PendingSwitch
+            pending={pending}
+            itemId={itemId}
+            label={label}
+            fromGroup={it.product_group}
+            canCancel={admin}
+          />
+        ) : null}
       </div>
       <div className="two-col">
         <section className="section" aria-labelledby="h-details">
@@ -145,6 +241,12 @@ export default async function ItemDetailPage({
           </h2>
           <div className="card">
             <dl className="summary-list">
+              {it.manufacturer ? (
+                <>
+                  <dt>{P.manufacturer}</dt>
+                  <dd>{it.manufacturer}</dd>
+                </>
+              ) : null}
               <dt>{P.unit}</dt>
               <dd>{it.unit}</dd>
               <dt>{P.productGroup}</dt>
@@ -159,14 +261,32 @@ export default async function ItemDetailPage({
                       <span className="muted">{P.dash}</span>
                     )}
                   </dd>
-                  <dt>{P.finishedForm}</dt>
-                  <dd>{it.finished_form ?? <span className="muted">{P.dash}</span>}</dd>
                   <dt>{P.unitsPerContainer}</dt>
                   <dd className="num">
                     {it.units_per_container ?? <span className="muted">{P.dash}</span>}
                   </dd>
                 </>
               ) : null}
+              {drug && it.ndc ? (
+                <>
+                  <dt>{P.ndc}</dt>
+                  <dd>{it.ndc}</dd>
+                </>
+              ) : null}
+              {drug && it.strength ? (
+                <>
+                  <dt>{P.strength}</dt>
+                  <dd>{it.strength}</dd>
+                </>
+              ) : null}
+              {drug && it.dosage_form ? (
+                <>
+                  <dt>{P.dosageForm}</dt>
+                  <dd>{it.dosage_form}</dd>
+                </>
+              ) : null}
+              <dt>{P.defaultLocation}</dt>
+              <dd>{it.default_location_name ?? <span className="muted">{P.dash}</span>}</dd>
               <dt>{P.col.reorderPoint}</dt>
               <dd className="num">{it.reorder_point}</dd>
               <dt>{P.warningWindow}</dt>
@@ -202,7 +322,7 @@ export default async function ItemDetailPage({
                       <tr key={l.stock_lot_id}>
                         <th scope="row">{l.lot_number}</th>
                         <td>{l.location_name}</td>
-                        <td className="right">{l.on_hand}</td>
+                        <td className="right">{formatQuantity(l.on_hand)}</td>
                         <td className="date">{formatDate(l.expires_on)}</td>
                         <td>
                           <ExpiryTag tag={l.expiry_tag} />
@@ -219,7 +339,8 @@ export default async function ItemDetailPage({
                       {l.lot_number} · {l.location_name}
                     </p>
                     <p className="num">
-                      {P.col.onHand} {l.on_hand} · {P.col.expires} {formatDate(l.expires_on)}
+                      {P.col.onHand} {formatQuantity(l.on_hand)} · {P.col.expires}{' '}
+                      {formatDate(l.expires_on)}
                     </p>
                     <ExpiryTag tag={l.expiry_tag} />
                   </li>
@@ -259,7 +380,11 @@ export default async function ItemDetailPage({
                           <th scope="row" className="date">
                             {formatDateTimeInZone(m.recorded_at, timeZone)}
                           </th>
-                          <td className="right">{m.change > 0 ? `+${m.change}` : m.change}</td>
+                          <td className="right">
+                            {Number(m.change) > 0
+                              ? `+${formatQuantity(m.change)}`
+                              : formatQuantity(m.change)}
+                          </td>
                           <td>
                             {P.movementReasons[m.reason as keyof typeof P.movementReasons] ??
                               m.reason}
@@ -287,7 +412,7 @@ export default async function ItemDetailPage({
           )}
         </section>
       ) : null}
-      {admin && controlled ? (
+      {admin ? (
         <section className="section" aria-labelledby="h-changes">
           <h2 className="font-h3" id="h-changes">
             {P.itemHistory}
@@ -309,18 +434,40 @@ export default async function ItemDetailPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {changes.map((c) => (
-                      <tr key={c.id}>
-                        <th scope="row" className="date">
-                          {formatDateTimeInZone(c.changed_at, timeZone)}
-                        </th>
-                        <td>{c.changed_by_name}</td>
-                        <td>{P.fields[c.field] ?? c.field}</td>
-                        <td>{displayValue(c.field, c.old_value)}</td>
-                        <td>{displayValue(c.field, c.new_value)}</td>
-                        <td>{c.reason}</td>
-                      </tr>
-                    ))}
+                    {changes.map((c) => {
+                      // S33, O8: a switch line reads as one sentence across the value columns.
+                      const line = SWITCH_FIELDS.has(c.field)
+                        ? switchHistoryLine(
+                            c.field,
+                            c.old_value,
+                            c.new_value,
+                            (g) => P.productGroups[g as keyof typeof P.productGroups] ?? g,
+                            (iso) => (ISO.test(iso) ? formatDisplayDate(iso) : iso),
+                          )
+                        : null;
+                      return (
+                        <tr key={c.id}>
+                          <th scope="row" className="date">
+                            {formatDateTimeInZone(c.changed_at, timeZone)}
+                          </th>
+                          <td>{c.changed_by_name}</td>
+                          {line ? (
+                            <td colSpan={3}>{line}</td>
+                          ) : (
+                            <>
+                              <td>
+                                {c.field === 'item_added'
+                                  ? (P.history.item_added as string)
+                                  : (P.fields[c.field] ?? c.field)}
+                              </td>
+                              <td>{displayValue(c.field, c.old_value)}</td>
+                              <td>{displayValue(c.field, c.new_value)}</td>
+                            </>
+                          )}
+                          <td>{c.reason ?? P.dash}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

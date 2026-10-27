@@ -18,6 +18,24 @@
 --
 -- Test passwords (obviously fake):  pvs-test-password   (temporary ones are listed per account)
 
+-- PVS-028a addendum: one controlled sample item with a lot and stock (made-up maker and NDC).
+create function pg_temp.addendum_item(p_clinic uuid, p_loc uuid, p_by uuid, p_name text, p_strength text,
+  p_form text, p_unit text, p_schedule public.dea_schedule, p_upc integer, p_ndc text, p_qty numeric) returns uuid
+language plpgsql as $f$
+declare v_item uuid; v_lot uuid;
+begin
+  insert into public.items (clinic_id, name, unit, product_group, schedule, units_per_container, reorder_point,
+                            manufacturer, default_location_id, ndc, strength, dosage_form)
+  values (p_clinic, p_name, p_unit, 'controlled_drug', p_schedule, p_upc, 1, 'Northfield Labs', p_loc, p_ndc, p_strength, p_form)
+  returning id into v_item;
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on)
+  values (p_clinic, v_item, p_loc, 'AD-' || upper(left(md5(p_name), 4)), current_date + 365) returning id into v_lot;
+  insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by, recorded_at)
+  values (p_clinic, v_lot, p_qty, 'received', p_by, now() - interval '9 days');
+  return v_item;
+end;
+$f$;
+
 do $$
 declare
   pw text := extensions.crypt('pvs-test-password', extensions.gen_salt('bf', 10));
@@ -28,10 +46,10 @@ declare
   clinic_b uuid := 'b0000000-0000-4000-8000-00000000000b';
   today_a date := (now() at time zone 'America/Chicago')::date;
   today_b date := (now() at time zone 'America/Phoenix')::date;
-  la uuid; lb uuid; lc uuid; b_truck uuid; b_shelf uuid;
+  la uuid; lb uuid; lc uuid; ld uuid; le uuid; b_truck uuid; b_shelf uuid;
   i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid; i8 uuid; i9 uuid;
   b1 uuid; b2 uuid; b3 uuid; b4 uuid;
-  l01 uuid; l02 uuid; l03 uuid; l07 uuid; l11 uuid; l20 uuid; l31 uuid; l32 uuid; l40 uuid; l41 uuid;
+  l01 uuid; l02 uuid; l03 uuid; l07 uuid; l11 uuid; l20 uuid; l31 uuid; l32 uuid; l40 uuid; l41 uuid; l60 uuid;
   bl1 uuid; bl2 uuid; bl3 uuid; bl4 uuid; l50 uuid; l51 uuid;
   temp1 text := extensions.crypt('pvs-temp-password-1', extensions.gen_salt('bf', 10));
   temp2 text := extensions.crypt('pvs-temp-password-2', extensions.gen_salt('bf', 10));
@@ -80,15 +98,19 @@ begin
   insert into public.locations (clinic_id, name) values (clinic_a, 'Test Loc A Pharmacy') returning id into la;
   insert into public.locations (clinic_id, name) values (clinic_a, 'Test Loc B Treatment') returning id into lb;
   insert into public.locations (clinic_id, name) values (clinic_a, 'Test Loc C Truck') returning id into lc;
+  -- PVS-028a: an old location with past stock (0 on hand now) that is two items' default, and an empty
+  -- spare, so Delete can be tried both ways (L3, L4).
+  insert into public.locations (clinic_id, name) values (clinic_a, 'Test Loc D Old Kennel') returning id into ld;
+  insert into public.locations (clinic_id, name) values (clinic_a, 'Test Loc E Spare') returning id into le;
 
-  insert into public.items (clinic_id, name, unit, product_group, schedule, finished_form, units_per_container, reorder_point, warning_window_days)
-    values (clinic_a, 'Test Butorphanol 10 mg/mL', 'mL', 'controlled_drug', 'IV', 'Injectable solution', 10, 5, null) returning id into i1;
+  insert into public.items (clinic_id, name, unit, product_group, schedule, units_per_container, reorder_point, warning_window_days)
+    values (clinic_a, 'Test Butorphanol 10 mg/mL', 'mL', 'controlled_drug', 'IV', 10, 5, null) returning id into i1;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point)
     values (clinic_a, 'Test Carprofen 75 mg', 'tablet', 'non_controlled_drug', 10) returning id into i2;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point)
     values (clinic_a, 'Test Exam Gloves M', 'box', 'not_medication', 50) returning id into i3;
-  insert into public.items (clinic_id, name, unit, product_group, schedule, finished_form, units_per_container, reorder_point)
-    values (clinic_a, 'Test Hydromorphone 2 mg/mL', 'mL', 'controlled_drug', 'II', 'Injectable solution', 1, 2) returning id into i4;
+  insert into public.items (clinic_id, name, unit, product_group, schedule, units_per_container, reorder_point)
+    values (clinic_a, 'Test Hydromorphone 2 mg/mL', 'mL', 'controlled_drug', 'II', 1, 2) returning id into i4;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point, warning_window_days)
     values (clinic_a, 'Test Maropitant 16 mg', 'tablet', 'non_controlled_drug', 4, 60) returning id into i5;
   -- Edge cases for check 45: on hand equal to the reorder point; reorder point 0 with 0 on hand.
@@ -128,6 +150,9 @@ begin
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_a, i9, lc, 'L-51', today_a + 200) returning id into l51;         -- Perishables: below reorder point
 
+  insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
+    (clinic_a, i3, ld, 'L-60', today_a + 90) returning id into l60;          -- PVS-028a: past stock, 0 on hand
+
   -- Count-change history (seed only; this slice records no movements).
   insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by, recorded_at) values
     (clinic_a, l01, 14, 'received', a_im, now() - interval '40 days'),
@@ -143,10 +168,54 @@ begin
     (clinic_a, l32, 2, 'received', a_im, now() - interval '42 days'),
     (clinic_a, l40, 5, 'received', a_im, now() - interval '41 days'),
     (clinic_a, l50, 24, 'received', a_im, now() - interval '20 days'),
-    (clinic_a, l51, 4, 'received', a_im, now() - interval '20 days');
+    (clinic_a, l51, 4, 'received', a_im, now() - interval '20 days'),
+    (clinic_a, l60, 6, 'received', a_im, now() - interval '30 days'),
+    (clinic_a, l60, -6, 'dispensed', a_im, now() - interval '25 days');
+
+  -- PVS-028a SAMPLE DATA (made-up makers, never real): default locations, manufacturers, strength and
+  -- dosage form, NDC and barcodes. Test Maropitant (Drug, Clinic A) and Test B Pentobarbital (Controlled
+  -- drug, Clinic B) have NO manufacturer on purpose, so the "needs one on next save" rule can be tried
+  -- (BRIEF I12). Gloves have two barcodes; Test Butorphanol has an NDC.
+  update public.items set default_location_id = la, manufacturer = 'Northfield Labs', ndc = '12345-678-01',
+    strength = '10 mg/mL', dosage_form = 'injectable solution' where id = i1;
+  update public.items set default_location_id = la, manufacturer = 'Northfield Labs', ndc = '12345-678-02',
+    strength = '75 mg', dosage_form = 'chewable tablet' where id = i2;
+  update public.items set default_location_id = lc, manufacturer = 'Brightwell Medical' where id = i3;
+  update public.items set default_location_id = la, manufacturer = 'Northfield Labs', ndc = '12345-678-03',
+    strength = '2 mg/mL', dosage_form = 'injectable solution' where id = i4;
+  update public.items set default_location_id = lb, ndc = '12345-678-04', strength = '16 mg', dosage_form = 'tablet' where id = i5;
+  update public.items set default_location_id = ld where id in (i6, i7);
+  update public.items set manufacturer = 'Brightwell Medical' where id = i7;
+  update public.items set default_location_id = la where id = i8;
+  update public.items set default_location_id = lc where id = i9;
+  insert into public.item_barcodes (clinic_id, item_id, barcode) values
+    (clinic_a, i1, '0611111111116'),
+    (clinic_a, i2, '0622222222222'),
+    (clinic_a, i3, '0633333333333'),
+    (clinic_a, i3, '0633333333340'),
+    (clinic_a, i7, '0644444444444');
 
   insert into public.item_changes (clinic_id, item_id, changed_by, changed_at, field, old_value, new_value, reason) values
     (clinic_a, i1, a_im, now() - interval '39 days', 'schedule', 'III', 'IV', 'Test reason: label shows Schedule IV');
+
+  -- PVS-028a addendum SAMPLE DATA (checks 149-191). Every NDC uses the made-up 12345 labeler and
+  -- belongs to no real product (check 178); the federal-list and exempt-list NDC rows below are test
+  -- rows only, not DEA data. Each controlled item has a lot with stock, so it has records.
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Gabapentin', '100 mg', 'capsule', 'capsule', 'V', 100, '12345-678-10', 40);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Trenbolone Cattle Implant', '200 mg', 'implant', 'mg', 'III', 10, '12345-678-11', 20);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Stanozolol', '50 mg/mL', 'injectable suspension', 'mL', 'III', 10, '12345-678-12', 10);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Pentobarbital and Phenytoin Solution', '390 mg/mL', 'injectable solution', 'mL', 'III', 100, '12345-678-15', 100);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Analgesic Injection', '10 mg/mL', 'injectable solution', 'mL', 'IV', 10, '12345-678-13', 10);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Cattle Implant B', '200 mg', 'implant', 'mg', 'III', 10, '12345-678-14', 20);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Diprenorphine', '2 mg/mL', 'injectable solution', 'mL', 'II', 10, '12345-678-16', 5);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Zolazepam', '50 mg/mL', 'injectable solution', 'mL', 'III', 5, '12345-678-17', 5);
+  perform pg_temp.addendum_item(clinic_a, la, a_im, 'Test Ephedrine 25 mg', '25 mg', 'capsule', 'capsule', 'V', 100, '12345-678-18', 30);
+  insert into public.federal_list_ndcs (ndc_digits, row_id) values
+    ('1234567813', 'butorphanol'), ('1234567814', 'trenbolone');
+  insert into public.federal_exempt_ndcs (ndc_digits, dea_list, list_date, row_id) values
+    ('1234567811', '1308.26', null, 'trenbolone'),
+    ('1234567812', '1308.34', null, 'stanozolol'),
+    ('1234567814', '1308.26', null, 'trenbolone');
 
   -- Clinic A controlled list: one active drug; one added, removed and re-added (F13).
   insert into public.clinic_controlled_drugs (clinic_id, drug_name, schedule, added_by, added_by_name, added_at, add_reason)
@@ -210,8 +279,8 @@ begin
 
   insert into public.locations (clinic_id, name) values (clinic_b, 'Test B Truck') returning id into b_truck;
   insert into public.locations (clinic_id, name) values (clinic_b, 'Test B Shelf') returning id into b_shelf;
-  insert into public.items (clinic_id, name, unit, product_group, schedule, finished_form, units_per_container, reorder_point)
-    values (clinic_b, 'Test B Pentobarbital Solution', 'mL', 'controlled_drug', 'II', 'Injectable solution', 250, 1) returning id into b1;
+  insert into public.items (clinic_id, name, unit, product_group, schedule, units_per_container, reorder_point)
+    values (clinic_b, 'Test B Pentobarbital Solution', 'mL', 'controlled_drug', 'II', 250, 1) returning id into b1;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point)
     values (clinic_b, 'Test B Bandage Roll', 'roll', 'not_medication', 10) returning id into b2;
   insert into public.items (clinic_id, name, unit, product_group, reorder_point, warning_window_days)
@@ -226,6 +295,10 @@ begin
     (clinic_b, b3, b_truck, 'B-300', today_b + 1) returning id into bl3;      -- tomorrow in Arizona
   insert into public.stock_lots (clinic_id, item_id, location_id, lot_number, expires_on) values
     (clinic_b, b4, b_shelf, 'B-400', today_b + 90) returning id into bl4;
+  update public.items set default_location_id = b_truck, ndc = '12345-678-05', strength = '390 mg/mL', dosage_form = 'injectable solution' where id = b1;
+  update public.items set default_location_id = b_shelf where id in (b2, b4);
+  update public.items set default_location_id = b_truck, manufacturer = 'Calder Animal Health', ndc = '12345-678-06',
+    strength = '1.5 mg/mL', dosage_form = 'oral suspension' where id = b3;
   insert into public.stock_movements (clinic_id, stock_lot_id, change, reason, recorded_by, recorded_at) values
     (clinic_b, bl1, 250, 'received', owner_id, now() - interval '30 days'),
     (clinic_b, bl1, -5, 'dispensed', owner_id, now() - interval '3 days'),

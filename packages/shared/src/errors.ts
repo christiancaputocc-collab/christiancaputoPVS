@@ -28,6 +28,28 @@ const FIELD_CODES: Record<string, FieldProblem> = {
   'invalid:drug_name': { field: 'drug_name', message: P.enterDrugName },
   'invalid:schedule': { field: 'schedule', message: P.chooseSchedule },
   'invalid:reason': { field: 'reason', message: P.enterReason },
+  // PVS-028a: Locations and Add or edit item.
+  'invalid:location_name': { field: 'name', message: P.enterLocationName },
+  'invalid:new_default': { field: 'new_default', message: P.chooseNewDefault },
+  'invalid:manufacturer': { field: 'manufacturer', message: P.enterManufacturer },
+  'invalid:unit': { field: 'unit', message: P.enterUnit },
+  'invalid:product_group': { field: 'product_group', message: P.chooseProductGroup },
+  'invalid:units_per_container': {
+    field: 'units_per_container',
+    message: P.enterUnitsPerContainer,
+  },
+  'invalid:default_location': { field: 'default_location', message: P.chooseDefaultLocation },
+  'invalid:reorder_point': { field: 'reorder_point', message: P.enterReorderPoint },
+  'invalid:ndc': { field: 'ndc', message: P.ndcShape },
+  // PVS-028a addendum
+  'invalid:ndc_required': { field: 'ndc', message: P.enterNdc },
+  'invalid:ndc_format': { field: 'ndc_format', message: P.chooseNdcFormat },
+  'invalid:unit_length': { field: 'custom_unit', message: P.customUnitTooLong },
+  'invalid:switch_date': { field: 'switch_date', message: P.enterSwitchDate },
+  switch_date_past: { field: 'switch_date', message: P.switchDatePast },
+  'invalid:exemption_reason': { field: 'reason', message: P.enterExemptionReason },
+  'invalid:strength': { field: 'strength', message: P.enterStrength },
+  'invalid:dosage_form': { field: 'dosage_form', message: P.enterDosageForm },
   role_required: { field: 'role', message: P.chooseARole },
 };
 

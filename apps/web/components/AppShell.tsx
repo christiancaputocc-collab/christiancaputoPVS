@@ -11,6 +11,7 @@ import { Badge, Icon } from './ui';
 
 const NAV: Record<string, { href: string; label: string }> = {
   inventory: { href: '/app/inventory', label: P.nav.inventory },
+  locations: { href: '/app/locations', label: P.nav.locations },
   users: { href: '/app/users', label: P.nav.users },
   settings: { href: '/app/settings', label: P.nav.settings },
 };
@@ -195,6 +196,7 @@ export function AppShell({
   clinics,
   canSwitch,
   children,
+  reminder,
 }: {
   name: string;
   role: Role;
@@ -202,6 +204,8 @@ export function AppShell({
   clinics: SessionClinic[];
   canSwitch: boolean;
   children: ReactNode;
+  /** PVS-028a addendum §3.13: the switch reminder, first in main on every program page. */
+  reminder?: ReactNode;
 }) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -214,6 +218,31 @@ export function AppShell({
     setAdding(false);
   };
   const [navOpen, setNavOpen] = useState(false);
+  const saved = params.get('saved');
+  useEffect(() => {
+    if (!saved) return;
+    const main = document.getElementById('main');
+    if (!main) return;
+    const focusBanner = () => {
+      const b = main.querySelector<HTMLElement>('.banner[tabindex="-1"]');
+      if (b) {
+        b.focus();
+        return true;
+      }
+      return false;
+    };
+    if (focusBanner()) {
+      const raf = requestAnimationFrame(() => {
+        focusBanner();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    const obs = new MutationObserver(() => {
+      if (focusBanner()) obs.disconnect();
+    });
+    obs.observe(main, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, [pathname, saved, params, children]);
   const switched = params.get('switched');
   const switchedClinic = switched ? clinics.find((c) => c.id === switched) : undefined;
   const [toast, setToast] = useState<string | null>(null);
@@ -295,7 +324,10 @@ export function AppShell({
           </ul>
         </nav>
         <main id="main" className="content" tabIndex={-1}>
-          <div className="content-inner">{children}</div>
+          <div className="content-inner">
+            {reminder}
+            {children}
+          </div>
         </main>
       </div>
       {canSwitch ? (

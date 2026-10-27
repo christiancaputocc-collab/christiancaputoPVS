@@ -128,8 +128,13 @@ describe('roles (checks 16, 19, 27, 31, 57)', () => {
   });
   it('nav per role', () => {
     expect(screensFor('staff_member')).toEqual(['inventory']);
-    expect(screensFor('inventory_manager')).toEqual(['inventory', 'users', 'settings']);
-    expect(screensFor('owner')).toEqual(['inventory', 'users', 'settings']);
+    expect(screensFor('inventory_manager')).toEqual([
+      'inventory',
+      'locations',
+      'users',
+      'settings',
+    ]);
+    expect(screensFor('owner')).toEqual(['inventory', 'locations', 'users', 'settings']);
   });
   it('adding an IM needs a yes/no answer with no default', () => {
     const base = {
