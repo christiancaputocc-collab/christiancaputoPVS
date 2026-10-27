@@ -27,6 +27,8 @@ const ROLE_VALUE: Record<string, string> = {
 };
 
 const IM_ACTIONS = new Set(['im_assigned', 'im_removed', 'im_replaced']);
+/** COPY-028a H1 to H3: a location line is the clinic's event; the name is in Before and After. */
+const LOCATION_ACTIONS = new Set(['location_added', 'location_renamed', 'location_deleted']);
 
 /** Values as stored, shown with the friendly labels the screens use (G6). */
 export function displayValue(field: string | null, value: string | null): string {
@@ -64,6 +66,10 @@ export function whatChanged(line: AuditLine): string {
   // H1–H3: the person acted on their own account, so the line names them once.
   if (PASSWORD_ACTIONS.has(line.action))
     return (h as (person: string) => string)(line.target_name ?? line.actor_name);
+  // COPY-028a H4: "Item deleted · {label}", the label being the one the audit line recorded.
+  if (line.action === 'item_deleted')
+    return (h as (label: string) => string)(line.target_name ?? '');
+  if (LOCATION_ACTIONS.has(line.action)) return typeof h === 'string' ? h : line.action;
   // Round 4: an IM line is the clinic's event; the people are in Old and New value.
   if (IM_ACTIONS.has(line.action)) return typeof h === 'string' ? h : line.action;
   const field = line.field ? (P.fields[line.field] ?? line.field) : '';

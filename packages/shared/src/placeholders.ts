@@ -21,6 +21,7 @@
  * deck row (CS, AS, AC, R, S). The rows the deck marks "New, needs owner review" are in
  * COPY_027_OWNER_REVIEW below: built as worded, but the owner may still change them.
  */
+import { itemInSentence, itemLabel, itemWithMaker } from './itemLabel';
 import { ROLE_LABELS, type Role } from './roles';
 
 /**
@@ -33,7 +34,6 @@ export const DEA_DRAFT_PENDING_REVIEW = [
   'productGroups.non_controlled_drug',
   'productGroups.controlled_drug',
   'schedule',
-  'finishedForm',
   'unitsPerContainer',
   'movementReasons.received',
   'movementReasons.count_correction',
@@ -64,7 +64,6 @@ export const DEA_DRAFT_PENDING_REVIEW = [
   'fields.count_permission',
   'fields.schedule',
   'fields.units_per_container',
-  'fields.finished_form',
   'deaNumber',
   'deaHelp',
   'controlledList',
@@ -81,7 +80,191 @@ export const DEA_DRAFT_PENDING_REVIEW = [
   'deaShape',
   'enterDrugName',
   'countPermissionHelp',
+  // PVS-028a, COPY-028a rev 3 section 6: 19 new keys, the item label pattern, and the two group hints.
+  'renameLine',
+  'reasonLocationDeleted',
+  'ndc',
+  'ndcHelp',
+  'ndcShape',
+  'strength',
+  'strengthHelp',
+  'enterStrength',
+  'dosageForm',
+  'dosageFormHelp',
+  'enterDosageForm',
+  'drugDetailsControlledNote',
+  'unitsPerContainerHelp',
+  'reasonTitle',
+  'reasonHelpControlled',
+  'fields.ndc',
+  'fields.strength',
+  'fields.dosage_form',
+  'itemLabel',
+  'productGroupHint.drug',
+  'productGroupHint.controlled_drug',
+  'drugDetailsHelp', // COPY-028b P5j (it joins the list with its ⚠ wording)
+  // PVS-028a addendum, COPY-028b (APPROVED): unit list, class switch, federal list, override, P rows.
+  'unitLists.controlled_drug',
+  'leaveControlledBlocked',
+  'scheduleSwitch',
+  'scheduleSwitchTitle',
+  'switchTo',
+  'switchDate',
+  'switchDateHelp',
+  'enterSwitchDate',
+  'switchDatePast',
+  'reasonHelpSwitch',
+  'federalCheckTitle',
+  'federalOnName',
+  'federalOnNdc',
+  'federalOff',
+  'federalOffAdvice',
+  'federalListNote',
+  'federalUnavailable',
+  'switchIntoTitle',
+  'switchInto.when',
+  'switchInto.whenNow',
+  'switchInto.log',
+  'switchInto.access',
+  'switchInto.reason',
+  'switchInto.kept',
+  'switchInto.leave',
+  'switchOutTitle',
+  'switchOut.when',
+  'switchOut.whenNow',
+  'switchOut.kept',
+  'switchOut.log',
+  'switchOut.accessDrug',
+  'switchOut.accessOther',
+  'switchOut.reason',
+  'switchConfirmTitle',
+  'switchIntoConfirm',
+  'switchIntoConfirmNow',
+  'switchOutConfirm',
+  'switchOutConfirmNow',
+  'scheduleSwitchConfirm',
+  'switchNowConfirm',
+  'pendingSwitchTitle',
+  'pendingSwitchLine',
+  'pendingSwitchReason',
+  'pendingSwitchNoCancel',
+  'cancelSwitch',
+  'cancelSwitchTitle',
+  'cancelSwitchLine',
+  'keepSwitch',
+  'pendingSwitchEditNote',
+  'saved.switchScheduled',
+  'saved.switchDone',
+  'saved.switchCanceled',
+  'history.switch_scheduled',
+  'history.switch_canceled',
+  'history.switch_done',
+  'movementReasons.opening_balance',
+  'switchReminder',
+  'switchReminderToday',
+  'switchRemindersMore',
+  'reviewSwitch',
+  'expirationDateHelp',
+  'federalMatchRow',
+  'federalListOneName',
+  'federalListOneNdc',
+  'federalMatchListOne',
+  'federalMatchCheck',
+  'federalMatchInferred',
+  'federalMatchMulti',
+  'exemptionAvailable',
+  'exemptionReason',
+  'exemptionReasonHelp',
+  'enterExemptionReason',
+  'switchOut.exemption',
+  'switchOut.exemptionLogged',
+  'switchOutConfirmExempt',
+  'switchOutConfirmExemptNow',
+  'exemptionLine',
+  'history.switch_scheduled_exempt',
+  'exemptionNotListed',
+  'federalMatchMultiList',
+  'reportSendFailed',
+  'ndcScannedDiffers',
+  'useScannedNdc',
+  'barcodeNdcRead',
+  'ndcFormatLegend',
+  'ndcFormatHelp',
+  'chooseNdcFormat',
+  'ndcFormatOption',
+  'ndcBarcodeUnreadable',
+  'switchOutWarn.date',
+  'switchOutWarn.log',
+  'switchOutWarn.kept',
+  'switchOutWarn.check',
+  'switchDateToday',
+  'chooseSwitchDate',
+  'chooseSwitchDateSelected',
+  'switchDateNotReal',
+  'federalBlockTitle',
+  'federalBlockLine',
+  'federalDeaLink',
+  'reportIssueHelp',
+  'saved.reportSent',
+  'enterNdc',
+  'ndcFromBarcode',
+  'ndcNotInBarcode',
+  'ndcMissing',
 ] as const;
+
+/**
+ * COPY-028b §1 (approved unit lists, sample data, the same for every clinic): one list per product
+ * group in picker order (P1c; owner 14:09 CT (2) and 15:33 CT (2)). The singular is what's stored.
+ */
+export const UNIT_LISTS = {
+  non_controlled_drug: [
+    { one: 'mg', many: 'mg' },
+    { one: 'mL', many: 'mL' },
+    { one: 'tablet', many: 'tablets' },
+    { one: 'capsule', many: 'capsules' },
+    { one: 'vial', many: 'vials' },
+    { one: 'dose', many: 'doses' },
+    { one: 'bottle', many: 'bottles' },
+    { one: 'tube', many: 'tubes' },
+    { one: 'chew', many: 'chews' },
+    { one: 'bag', many: 'bags' },
+    { one: 'syringe', many: 'syringes' },
+  ],
+  controlled_drug: [
+    { one: 'mg', many: 'mg' },
+    { one: 'mL', many: 'mL' },
+    { one: 'tablet', many: 'tablets' },
+    { one: 'capsule', many: 'capsules' },
+    { one: 'patch', many: 'patches' },
+  ],
+  not_medication: [
+    { one: 'box', many: 'boxes' },
+    { one: 'pack', many: 'packs' },
+    { one: 'kit', many: 'kits' },
+    { one: 'roll', many: 'rolls' },
+    { one: 'piece', many: 'pieces' },
+    { one: 'pair', many: 'pairs' },
+    { one: 'bottle', many: 'bottles' },
+    { one: 'bag', many: 'bags' },
+    { one: 'case', many: 'cases' },
+  ],
+  perishables: [
+    { one: 'bag', many: 'bags' },
+    { one: 'can', many: 'cans' },
+    { one: 'pouch', many: 'pouches' },
+    { one: 'case', many: 'cases' },
+    { one: 'box', many: 'boxes' },
+  ],
+} as const;
+
+/** U9 `unitCount(n, unit)`: a list unit takes its plural for any number but 1; a custom unit shows as typed. */
+export function unitCount(n: number, unit: string): string {
+  const u = unit.trim();
+  const all = Object.values(UNIT_LISTS).flat() as readonly { one: string; many: string }[];
+  const hit = all.find((x) => x.one === u);
+  const shown = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(n);
+  return `${shown} ${hit && n !== 1 ? hit.many : u}`;
+}
 
 /**
  * LAYOUT-016 §4.3: the range a history count or empty state names. Its wording only ever
@@ -132,6 +315,7 @@ export const P = {
   skipToContent: 'Skip to main content',
   nav: {
     inventory: 'Inventory',
+    locations: 'Locations', // COPY-028a L1
     users: 'Users and roles',
     settings: 'Clinic settings',
   },
@@ -290,6 +474,7 @@ export const P = {
     remove: 'Remove',
     addedRemoved: 'Added and removed',
     clinicName: 'Clinic',
+    defaultFor: 'Default location for', // COPY-028a L5
     address: 'Address',
     inventoryManager: 'Inventory manager',
     lowStock: 'Low-stock notifications',
@@ -321,7 +506,6 @@ export const P = {
   countHistory: 'Count history',
   itemHistory: 'Change history',
   unit: 'Unit',
-  finishedForm: 'Finished form',
   unitsPerContainer: 'Units per container',
   warningWindow: 'Expiration warning',
   windowSource: {
@@ -339,6 +523,7 @@ export const P = {
     expired: 'Expired',
     broken: 'Broken',
     dispensed: 'Dispensed',
+    opening_balance: 'Opening balance', // COPY-028b S34 ⚠ DRAFT
   },
 
   // S5 Users and roles
@@ -481,6 +666,12 @@ export const P = {
   deleteLine:
     'This account never recorded anything, so it can be deleted. This can’t be undone. A line recording the deletion stays in the account history.',
   saved: {
+    // COPY-028b S32, P4f (⚠ DRAFT)
+    switchScheduled: (label: string, group: string, date: string) =>
+      `Switch scheduled. ${label} moves to ${group} on ${date}.`,
+    switchDone: (label: string, group: string) => `Switch done. ${label} is now in ${group}.`,
+    switchCanceled: 'Scheduled switch canceled.',
+    reportSent: 'Report sent. The item stays a Controlled drug until the list is updated.',
     accountAdded: (name: string) => `Account added for ${name}.`,
     accountSaved: (name: string) => `Changes saved for ${name}.`,
     // T11
@@ -500,6 +691,17 @@ export const P = {
       `${clinic} added. To assign its Inventory manager, switch to it.`, // AC3
     notifications: 'Notifications saved.', // CS9
     imSaved: (clinic: string) => `Inventory manager saved for ${clinic}.`,
+    // COPY-028a L12, R5
+    locationAdded: (name: string) => `${name} added.`,
+    locationRenamed: (oldName: string, newName: string) => `${oldName} renamed to ${newName}.`,
+    locationDeleted: (name: string) => `${name} deleted.`,
+    locationDeletedMoved: (name: string, n: number, newName: string) =>
+      n === 1
+        ? `${name} deleted. 1 item now uses ${newName} as its default location.`
+        : `${name} deleted. ${n} items now use ${newName} as their default location.`,
+    itemAdded: (label: string) => `${label} added.`,
+    itemSaved: 'Changes saved.',
+    itemDeleted: (label: string) => `${label} deleted.`,
   },
 
   // LAYOUT-017 rev 3: the Role radio group, the IM guard rails and the confirmations.
@@ -632,6 +834,20 @@ export const P = {
     controlled_drug_added: 'Added to clinic controlled list',
     controlled_drug_removed: 'Removed from clinic controlled list',
     notification_toggled: 'Notification',
+    // COPY-028a H1 to H4, H6
+    location_added: 'Location added',
+    location_renamed: 'Location renamed',
+    location_deleted: 'Location deleted',
+    item_deleted: (label: string) => `Item deleted · ${label}`,
+    item_added: 'Item added',
+    // COPY-028b S33, O8 (⚠ DRAFT). Who and when are the history columns; the reason is its own column.
+    switch_scheduled: (from: string, to: string, date: string) =>
+      `Group switch scheduled · ${from} → ${to} on ${date}`,
+    switch_canceled: (from: string, to: string, date: string) =>
+      `Scheduled group switch canceled · ${from} → ${to} on ${date}`,
+    switch_done: (from: string, to: string) => `Group switched · ${from} → ${to}`,
+    switch_scheduled_exempt: (from: string, to: string, date: string, entry: string) =>
+      `Group switch scheduled as an exemption · ${from} → ${to} on ${date} · matched ${entry}`,
   } as Record<string, string | ((...names: string[]) => string)>,
   fields: {
     name: 'Clinic name',
@@ -647,9 +863,349 @@ export const P = {
     status: 'Status',
     schedule: 'Schedule',
     units_per_container: 'Units per container',
+    // Not a COPY-028a key: the retired Finished form keeps its label only so lines written before
+    // PVS-028a still read as they were recorded (COPY-028a section 5).
     finished_form: 'Finished form',
     reorder_point: 'Reorder point',
+    // COPY-028a H5
+    item_name: 'Name',
+    unit: 'Unit',
+    product_group: 'Product group',
+    item_warning_window: 'Expiration warning',
+    manufacturer: 'Manufacturer',
+    default_location: 'Default location',
+    barcodes: 'Barcodes',
+    ndc: 'NDC',
+    strength: 'Strength',
+    dosage_form: 'Dosage form',
   } as Record<string, string>,
+
+  // PVS-028a: COPY-028a rev 3 (Locations, Add or edit item, the drug display name). Rows marked
+  // "New, needs owner review" in the deck are built as worded; the owner may still change them.
+  // Strings marked DRAFT are in DEA_DRAFT_PENDING_REVIEW above.
+  // 1. Locations (L2 to L12)
+  locationsTitle: 'Locations',
+  addLocation: 'Add location',
+  locationsHelp:
+    'Where this clinic keeps stock. Changes here are saved in Settings history, on Clinic settings.',
+  lotsCount: (n: number) => (n === 1 ? '1 lot' : `${n} lots`),
+  itemsCount: (n: number) => (n === 1 ? '1 item' : `${n} items`),
+  none: 'None',
+  rename: 'Rename',
+  delete: 'Delete',
+  actionFor: (action: string, name: string) => `${action}: ${name}`,
+  locationNameHelp: 'For example, Pharmacy shelf, Main fridge or Truck.',
+  enterLocationName: 'Enter a location name',
+  locationTaken: (name: string) => `There’s already a location called ${name}`,
+  renameTitle: (name: string) => `Rename ${name}`,
+  renameLine:
+    'Stock and default locations follow the new name. Past controlled log lines keep the name they were recorded with.', // ⚠ DRAFT
+  noLocationsTitle: 'No locations yet',
+  noLocationsLine:
+    'Add the places this clinic keeps stock, like a pharmacy shelf or a fridge. Every item needs one as its default.',
+  // 1a. Delete a location (D1 to D11)
+  cantDeleteTitle: (name: string) => `${name} can’t be deleted yet`,
+  cantDeleteStock: (n: number) =>
+    n === 1
+      ? '1 lot is still on hand here. You can delete this location once nothing is on hand.'
+      : `${n} lots are still on hand here. You can delete this location once nothing is on hand.`,
+  cantDeleteLast: (n: number) =>
+    n === 1
+      ? 'It’s the default location for 1 item, and there’s no other location to move it to. Add another location first.'
+      : `It’s the default location for ${n} items, and there’s no other location to move them to. Add another location first.`,
+  deleteLocationTitle: (name: string) => `Delete ${name}?`,
+  deleteLocationKeeps: (name: string) =>
+    `Past records keep showing ${name}. It can’t be chosen for new stock. This can’t be undone.`,
+  deleteLocationDefaults: (n: number) =>
+    n === 1
+      ? 'It’s the default location for this item:'
+      : `It’s the default location for these ${n} items:`,
+  andMore: (n: number) => `and ${n} more`,
+  newDefaultLocation: 'New default location',
+  chooseNewDefault: 'Choose a new default location',
+  deleteLocation: 'Delete location',
+  /** D11, DRAFT: the automatic reason written when a delete moves a controlled item's default. */
+  reasonLocationDeleted: (name: string) => `Default location ${name} was deleted`,
+
+  // 2. Add or edit item (E1 to E6, I1 to I17, R1 to R6)
+  addItem: 'Add item',
+  editItem: 'Edit item',
+  backToItem: (label: string) => `Back to ${label}`,
+  itemSection: 'Item',
+  stockSection: 'Stock',
+  barcodes: 'Barcodes',
+  drugDetails: 'Drug details',
+  optional: '(optional)',
+  addLocationFirstTitle: 'Add a location first',
+  addLocationFirstLine:
+    'Every item needs a default location. Add one in Locations, then come back to add items.',
+  goToLocations: 'Go to Locations',
+  addItemNote: 'Saved items show in Inventory with 0 on hand until stock is received.',
+  auditNoteItem: 'This change is saved in the item’s change history.',
+  itemNameHelp: 'As it reads on the label, for example Carprofen 75 mg chewable tablets.',
+  manufacturer: 'Manufacturer',
+  manufacturerHelp:
+    'Who makes it, as on the label, for example Zoetis. Required for drugs. It shows next to the name in lists.',
+  enterManufacturer: 'Enter the manufacturer',
+  manufacturerMissing: 'This item has no manufacturer yet. Add one to save any changes.',
+  unitHelp: 'How you count it. Pick one from the list, or choose Other unit to type your own.', // COPY-028b P1u
+  enterUnit: 'Enter a unit',
+  // COPY-023-024 G5 to G9 (G8 as in COPY-027 S3); G7 and G8 are DEA drafts.
+  productGroupHint: {
+    supplies: 'Gloves, gauze, suture kits and other non-drug items that don’t spoil',
+    perishables: 'Food, including prescription diets, and other non-drug items that spoil',
+    drug: 'Medications that aren’t controlled, including vaccines and insulin', // ⚠ DRAFT
+    controlled_drug:
+      'Controlled substances on the federal DEA list or this clinic’s controlled list', // ⚠ DRAFT
+  },
+  chooseProductGroup: 'Choose a product group',
+  unitsPerContainerHelp:
+    'How many units are in one container, for example 100 for a bottle of 100 tablets.', // ⚠ DRAFT
+  enterUnitsPerContainer: 'Enter a whole number, 1 or more',
+  duplicateName: (label: string, maker: string, n: number) =>
+    n === 1
+      ? `There’s already an item named ${label} (${maker}). Check it isn’t the same product before you save.`
+      : `${n} items are already named ${label} (${maker}). Check this isn’t one of them before you save.`,
+  duplicateNameNoMaker: (label: string, n: number) =>
+    n === 1
+      ? `There’s already an item named ${label}. You can still save. Give each one a manufacturer to tell them apart.`
+      : `${n} items are already named ${label}. You can still save. Give each one a manufacturer to tell them apart.`,
+  defaultLocation: 'Default location',
+  defaultLocationHelp: 'Where it’s usually kept. Each lot can still be stored somewhere else.',
+  chooseDefaultLocation: 'Choose a default location',
+  reorderPointHelp:
+    'It shows as Below reorder point when on hand drops under this number. Use 0 to never flag it.',
+  enterReorderPoint: 'Enter a whole number, 0 or more',
+  windowHelpItem: (days: number) =>
+    `Leave blank to use the clinic default, ${days === 1 ? '1 day' : `${days} days`}.`,
+  barcodesHelp: (unit: string) =>
+    `Type or scan each barcode. Each one means one ${unit.trim() || 'unit'} and can belong to only one item.`,
+  barcodeLabel: (n: number) => `Barcode ${n}`,
+  addBarcode: 'Add barcode',
+  removeBarcode: (n: number) => `Remove barcode ${n}`,
+  barcodeTaken: (label: string, maker: string | null | undefined) =>
+    `This barcode already belongs to ${itemInSentence(label, maker)}`,
+  drugDetailsHelp: 'NDC is required. Strength and dosage form are optional.', // COPY-028b P5j ⚠ DRAFT
+  drugDetailsControlledNote:
+    'Required for Controlled drug items. Together with the name, they make up how the drug is shown in lists and records.', // ⚠ DRAFT
+  ndc: 'NDC', // ⚠ DRAFT
+  ndcHelp:
+    'The 10-digit National Drug Code on the package, for example 12345-678-90. Type it with its dashes.', // COPY-028b P7a ⚠ DRAFT
+  ndcShape: 'Enter the 10-digit NDC as printed, for example 12345-678-90', // COPY-028b P7b ⚠ DRAFT
+  strength: 'Strength', // ⚠ DRAFT
+  strengthHelp: 'For example, 75 mg or 10 mg/mL.',
+  enterStrength: 'Enter the strength',
+  dosageForm: 'Dosage form', // ⚠ DRAFT
+  dosageFormHelp: 'Lowercase, for example tablet, injectable solution or oral suspension.',
+  enterDosageForm: 'Enter the dosage form',
+  reasonTitle: 'Reason for this change', // ⚠ DRAFT
+  reasonHelpControlled:
+    'Required because this changes a controlled item. It’s saved in the item’s change history and can’t be edited.', // ⚠ DRAFT
+  deleteItem: 'Delete item',
+  deleteItemOk: 'This item has never had stock or records, so it can be deleted.',
+  deleteItemNo: 'This item has had stock or records, so it can’t be deleted.',
+  deleteItemTitle: (label: string) => `Delete ${label}?`,
+  // 2g. Item detail, pickers (V1 to V3). The label pattern is in itemLabel.ts.
+  itemLabel, // ⚠ DRAFT (COPY-028a section 0)
+  itemWithMaker,
+  chooseItem: 'Choose an item',
+  searchItems: 'Search items',
+  itemSearchPlaceholder: 'Search',
+
+  // PVS-028a addendum: COPY-028b (APPROVED 2026-10-19 13:29 CT; P section 16:17 CT). Rows marked
+  // "New, needs owner review" are built as worded. Every class-switch, federal-list and NDC line is
+  // ⚠ DRAFT — pending professional review and is in DEA_DRAFT_PENDING_REVIEW. S22-ex and S22b-ex
+  // are retired (CHANGELOG 16:18 CT) and not added. Schedule-by-formulation is on hold.
+  // 2a. Add item, step 1 and 2 (T2, T4, T7 to T10)
+  stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
+  chooseGroupHelp:
+    'Choose what kind of item this is. The next step shows only the fields it needs.',
+  continue: 'Continue',
+  stepGroupLine: (group: string) => `Product group: ${group}`,
+  changeGroup: 'Change group',
+  groupChangedAdd: (group: string) =>
+    `Fields that ${group} items don’t use were cleared. Everything else you typed is kept.`,
+  // 2b. Unit field (U3 to U9; P1 "Other unit", owner 15:31 CT)
+  unitOther: 'Other unit',
+  customUnit: 'Unit name',
+  customUnitHelp: 'Type the unit you count by, for example bundle. It’s saved for this item only.',
+  customUnitTooLong: 'Use 20 characters or fewer',
+  /** U8: Future (INV-4). Reserved, not shown in this ticket. */
+  unitPrefilled: 'Filled in from the barcode. You can change it.',
+  /** §1 lists, in picker order (P1c; 15:33 CT (2)). The singular is stored; "mL" and "mg" never change. */
+  unitLists: UNIT_LISTS,
+  unitCount,
+  dateShape: 'Enter the date as MM/DD/YYYY',
+  // 2c. Class switch (S1 to S10)
+  leaveControlledBlocked:
+    'This item has controlled records, so it can’t leave Controlled drug right away. Schedule a switch instead.',
+  scheduleSwitch: 'Schedule a switch',
+  scheduleSwitchTitle: 'Schedule a group switch',
+  switchTo: 'Switch to',
+  switchDate: 'Date it takes effect',
+  switchDateHelp:
+    'Type it as MM/DD/YYYY or pick it on the calendar. A later date starts at 12:00 AM clinic time; today starts right away.', // P3a
+  enterSwitchDate: 'Enter a date',
+  switchDatePast: 'Choose today or a later date',
+  reasonHelpSwitch:
+    'Required. It’s saved in the item’s change history when you schedule the switch and can’t be edited.',
+  // P3b to P3e
+  switchDateToday: 'Today',
+  chooseSwitchDate: 'Choose the date it takes effect',
+  chooseSwitchDateSelected: (date: string) => `Choose the date it takes effect, selected ${date}`,
+  switchDateNotReal: 'That date doesn’t exist. Check the month and day.',
+  // Federal list result (S21 to S24, S22c to S22h-list)
+  federalCheckTitle: 'Federal list check',
+  federalOnName: (label: string) =>
+    `${label} is on the federal list built into PVS, so it stays a Controlled drug.`,
+  federalOnNdc:
+    'This item’s NDC is on the federal list built into PVS, so it stays a Controlled drug.',
+  federalMatchRow: (entry: string, schedule: string) => `Matches ${entry}, Schedule ${schedule}.`,
+  federalListOneName: (label: string) =>
+    `${label} is a regulated chemical on the federal list built into PVS, not a scheduled drug.`,
+  federalListOneNdc:
+    'This item’s NDC is a regulated chemical on the federal list built into PVS, not a scheduled drug.',
+  federalMatchListOne: (entry: string) => `Matches ${entry} (List I, not a scheduled drug).`,
+  federalMatchCheck:
+    'This match can depend on strength, form or other ingredients. Check the package label before you continue.',
+  federalMatchInferred:
+    'Schedule II is inferred, not named on the federal list. Confirm this schedule before you continue.',
+  federalMatchMulti: (entry: string, a: string, b: string) =>
+    `Matches ${entry}, Schedule ${a} or ${b}, depending on the product.`,
+  /** S22h-list: 3 or more schedules, lowest first, ", " then " or " before the last, no serial comma. */
+  federalMatchMultiList: (entry: string, schedules: readonly string[]) =>
+    `Matches ${entry}, Schedule ${schedules.slice(0, -1).join(', ')} or ${schedules[schedules.length - 1] ?? ''}, depending on the product.`,
+  federalOff: (label: string) =>
+    `${label} isn’t on the federal list built into PVS, so it’s treated as decided by your state.`,
+  federalOffAdvice: 'Check your state’s rules first.',
+  federalListNote:
+    'This list comes with PVS and changes only with a new version. It isn’t a live check of the DEA’s list.',
+  federalUnavailable:
+    'The federal list couldn’t be checked, so this item can’t leave Controlled drug right now. Try again later.',
+  // P4 to P4g: the block banner, the DEA link, Report an issue
+  federalBlockTitle: 'This drug stays a Controlled drug',
+  federalBlockLine:
+    'This drug is on the federal controlled substance list, so it stays a Controlled drug.',
+  federalDeaLink: 'See DEA’s controlled substance list',
+  opensNewTab: '(opens in a new tab)',
+  reportIssue: 'Report an issue',
+  reportIssueTitle: 'Tell PVS what looks wrong',
+  reportIssueDetails: 'What looks wrong?',
+  reportIssueHelp: 'For example, it isn’t a controlled substance, or the schedule shown is wrong.',
+  reportIssueIncludes: 'Your report includes this item, its NDC and the matched list row.',
+  enterReportDetails: 'Describe what looks wrong',
+  sendReport: 'Send report',
+  reportSendFailed: 'Couldn’t send your report. Your text is still here. Try again later.',
+  // Limited exemption override (O1 to O7)
+  exemptionAvailable:
+    'This item’s NDC is on DEA’s exempt products list. You can schedule a switch out of Controlled drug, with a reason.',
+  exemptionNotListed:
+    'Some products like this are exempt, but this item’s NDC isn’t on DEA’s exempt products list, so it stays a Controlled drug.',
+  exemptionReason: 'Reason for the exemption',
+  exemptionReasonHelp:
+    'Say why this product is exempt, for example its listing on DEA’s exempt products list.',
+  enterExemptionReason: 'Enter the reason for the exemption',
+  exemptionLine: (reason: string, name: string, date: string, entry: string) =>
+    `Exempt from the Controlled log: ${reason}. Set by ${name} on ${date}, matched ${entry}.`,
+  // Confirm 1 (S11, S12; S13 is the switch-out warning's title) and the warning list (P2a)
+  switchIntoTitle: (label: string) => `Switch ${label} to Controlled drug?`,
+  switchInto: {
+    when: (date: string) => `On ${date}, at 12:00 AM clinic time, it moves to Controlled drug.`,
+    whenNow: 'It moves to Controlled drug as soon as you confirm.',
+    log: 'Its controlled log starts with one opening line per lot, for what’s on hand at that time.',
+    access:
+      'Staff members and Technicians without controlled permissions can no longer receive, dispense or count it.',
+    reason: 'Every later change to it needs a reason.',
+    kept: 'Its controlled records are kept at least 2 years and can’t be deleted.',
+    leave:
+      'To leave Controlled drug later, it needs a scheduled switch, and only if it isn’t on the federal list.',
+  },
+  switchOutTitle: (label: string) => `Switch ${label} out of Controlled drug?`,
+  /** S14. Out confirm 1 is retired (owner 15:33 CT (3)); accessDrug, accessOther and reason follow S18. */
+  switchOut: {
+    when: (date: string, group: string) =>
+      `On ${date}, at 12:00 AM clinic time, it moves to ${group}.`,
+    whenNow: (group: string) => `It moves to ${group} as soon as you confirm.`,
+    kept: 'Its controlled log lines, counts and history stay in the Controlled log and exports. Nothing is deleted.',
+    log: 'New stock changes for it won’t go into the controlled log.',
+    accessDrug:
+      'Technicians without controlled permissions can then receive, dispense and count it.',
+    accessOther: 'Every role can then receive, dispense and count it.',
+    reason: 'Changes to it no longer need a reason.',
+    exemption: (entry: string) => `It leaves as an exemption from ${entry}.`,
+    exemptionLogged:
+      'Your name, the date, your reason and that list row are saved in its change history.',
+  },
+  switchOutWarn: {
+    date: 'You’ll choose the date next. Today or a later date works.',
+    log: 'From that date, new stock changes for it won’t go into the Controlled log.',
+    kept: 'Its past Controlled log lines, counts and history stay in the Controlled log and exports.',
+    check:
+      'First, PVS checks it against the federal list. If it’s on the list, it stays a Controlled drug.',
+  },
+  // Confirm 2 (S16 to S19, O6)
+  switchConfirmTitle: 'Confirm the switch',
+  switchIntoConfirm: (label: string, date: string) =>
+    `${label} moves to Controlled drug on ${date}. You can cancel the switch before then.`,
+  switchIntoConfirmNow: (label: string) =>
+    `${label} moves to Controlled drug now. Its opening log lines are written right away.`,
+  switchOutConfirm: (label: string, group: string, date: string) =>
+    `${label} leaves Controlled drug and moves to ${group} on ${date}. You can cancel the switch before then.`,
+  switchOutConfirmNow: (label: string, group: string) =>
+    `${label} leaves Controlled drug and moves to ${group} now. This can’t be canceled once you confirm.`,
+  switchOutConfirmExempt: (label: string, group: string, date: string) =>
+    `${label} leaves Controlled drug as an exemption and moves to ${group} on ${date}. You can cancel before then.`,
+  switchOutConfirmExemptNow: (label: string, group: string) =>
+    `${label} leaves Controlled drug as an exemption and moves to ${group} now. This can’t be canceled once you confirm.`,
+  scheduleSwitchConfirm: 'Schedule switch',
+  switchNowConfirm: 'Switch now',
+  // Pending switch and cancel (S20, S25 to S31)
+  pendingSwitchTitle: 'Group switch scheduled',
+  pendingSwitchLine: (group: string, date: string, name: string, when: string) =>
+    `Moves to ${group} on ${date}, at 12:00 AM clinic time. Scheduled by ${name} on ${when}.`,
+  pendingSwitchReason: (reason: string) => `Reason: ${reason}`,
+  pendingSwitchNoCancel: 'Only the Inventory manager or Owner can cancel it.',
+  cancelSwitch: 'Cancel switch',
+  cancelSwitchTitle: 'Cancel the scheduled switch?',
+  cancelSwitchLine: (label: string, group: string) =>
+    `${label} stays in ${group}. The cancel is saved in the item’s change history.`,
+  keepSwitch: 'Keep switch',
+  pendingSwitchEditNote: (group: string, date: string) =>
+    `A switch to ${group} is scheduled for ${date}. To change the group, cancel that switch first.`,
+  // Reminder banner (S27 to S29, S35)
+  switchReminder: (label: string, group: string, n: number, date: string) =>
+    n === 1
+      ? `1 day until ${label} moves to ${group}, on ${date}.`
+      : `${n} days until ${label} moves to ${group}, on ${date}.`,
+  /** S28: Reserved, not shown (owner Q7: no reminder on the day). */
+  switchReminderToday: (label: string, group: string) =>
+    `${label} moved to ${group} today, at 12:00 AM clinic time.`,
+  switchRemindersMore: (n: number) =>
+    n === 1 ? 'and 1 more scheduled switch' : `and ${n} more scheduled switches`,
+  reviewSwitch: 'Review switch',
+  dismissReminder: 'Dismiss reminder',
+  // 2d. Expiration date (E1 to E6): receiving is INV-6, so nothing shows these yet.
+  expirationDate: 'Expiration date',
+  expirationDateHelp:
+    'As printed on the package. Type it as MM/DD/YYYY. If only a month is printed, use its last day.',
+  enterExpirationDate: 'Enter the expiration date',
+  expirationPast: 'This date has passed. The lot will show as Expired.',
+  noExpirationDate: 'No expiration date',
+  // P5 to P5o: NDC required, NDC from a barcode, the dash-format picker
+  enterNdc: 'Enter the NDC. It’s required for drugs.',
+  ndcFromBarcode: 'NDC filled in from the barcode. Check it matches the package.',
+  ndcNotInBarcode: 'This barcode has no NDC. Type it in from the package.',
+  ndcMissing: 'This item has no NDC yet. Add one to save any changes.',
+  ndcFormatLegend: 'NDC format on the package',
+  ndcFormatHelp: 'A 10-digit NDC can be split 3 ways. Pick the one printed on the package.',
+  chooseNdcFormat: 'Pick the NDC format shown on the package',
+  ndcFormatOption: (ndc: string, pattern: string) => `${ndc}, ${pattern} format`,
+  ndcBarcodeUnreadable:
+    'Couldn’t read this barcode. Scan it again, or type the NDC from the package.',
+  ndcUndoFill: 'Undo',
+  ndcScannedDiffers: (ndc: string) => `This barcode has NDC ${ndc}, which isn’t the one entered.`,
+  useScannedNdc: 'Use scanned NDC',
+  barcodeNdcRead: (ndc: string) => `NDC ${ndc} read from this barcode.`,
 
   // S6 Clinic settings
   settingsTitle: 'Clinic settings',

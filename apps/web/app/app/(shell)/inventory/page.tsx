@@ -1,9 +1,15 @@
 import {
   P,
   filterInventory,
+  isAdminRole,
+  isEmptyItemRow,
+  itemLabel,
   normalizeProductGroup,
   sortInventory,
+  withEmptyItems,
   type InventoryRow,
+  type ItemRow,
+  formatQuantity,
 } from '@pvs/shared';
 import Link from 'next/link';
 import {
@@ -16,6 +22,7 @@ import {
   ScheduleBadge,
   ZeroState,
 } from '@/components/ui';
+import { MakerLine } from '@/components/ItemName';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
 import { InventoryFilters } from './InventoryFilters';
@@ -28,13 +35,14 @@ export default async function InventoryPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const sp = await searchParams;
-  const { clinic } = await requireShell();
+  const { clinic, role } = await requireShell();
   const supabase = await supabaseServer();
-  const [rowsRes, locRes] = await Promise.all([
+  const [rowsRes, itemsRes, locRes] = await Promise.all([
     supabase.from('inventory_rows').select('*').eq('clinic_id', clinic.id),
+    supabase.from('item_rows').select('*').eq('clinic_id', clinic.id),
     supabase.from('locations').select('id, name').eq('clinic_id', clinic.id).order('name'),
   ]);
-  if (rowsRes.error || locRes.error) {
+  if (rowsRes.error || itemsRes.error || locRes.error) {
     return (
       <>
         <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
@@ -46,7 +54,17 @@ export default async function InventoryPage({
       </>
     );
   }
-  const all = sortInventory((rowsRes.data ?? []) as InventoryRow[]);
+  const all = sortInventory(
+    withEmptyItems((rowsRes.data ?? []) as InventoryRow[], (itemsRes.data ?? []) as ItemRow[]),
+  );
+  const admin = isAdminRole(role);
+  const labelOf = (r: InventoryRow) =>
+    itemLabel({
+      name: r.item_name,
+      product_group: r.product_group,
+      strength: r.strength,
+      dosage_form: r.dosage_form,
+    });
   const locations = (locRes.data ?? []) as { id: string; name: string }[];
   // BRIEF-024: an unknown group in the address is ignored (All), not an empty list.
   const filters = { location: sp.location ?? null, group: normalizeProductGroup(sp.group ?? null) };
@@ -64,7 +82,18 @@ export default async function InventoryPage({
   return (
     <>
       {sp.saved === 'password' ? <Banner kind="success" title={P.passwordSavedBanner} /> : null}
-      <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
+      {sp.saved === 'item_deleted' ? (
+        <Banner kind="success" title={P.saved.itemDeleted(sp.item ?? '')} />
+      ) : null}
+      <div className="page-head pv-head">
+        <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
+        {admin ? (
+          <Link href="/app/inventory/new" className="btn btn-primary">
+            <Icon name="plus" />
+            {P.addItem}
+          </Link>
+        ) : null}
+      </div>
       {all.length === 0 ? (
         <EmptyPanel
           image="/brand/empty-state-inventory.svg"
@@ -112,15 +141,16 @@ export default async function InventoryPage({
                     {shown.map((r) => (
                       <tr key={r.stock_lot_id} className="opens">
                         <th scope="row">
-                          <Link href={itemHref(r.item_id)}>{r.item_name}</Link>
+                          <Link href={itemHref(r.item_id)}>{labelOf(r)}</Link>
+                          <MakerLine maker={r.manufacturer} />
                         </th>
                         <td>
                           <ProductGroupBadge group={r.product_group} />
                         </td>
                         <td>{r.schedule ? P.schedule(r.schedule) : P.dash}</td>
-                        <td>{r.lot_number}</td>
-                        <td>{r.location_name}</td>
-                        <td className="right">{r.on_hand}</td>
+                        <td>{isEmptyItemRow(r) ? P.dash : r.lot_number}</td>
+                        <td>{isEmptyItemRow(r) ? P.dash : r.location_name}</td>
+                        <td className="right">{formatQuantity(r.on_hand)}</td>
                         <td className="right">{r.reorder_point}</td>
                         <td>
                           <span className="tag-stack">
@@ -145,18 +175,24 @@ export default async function InventoryPage({
                         color: 'var(--color-text-default)',
                       }}
                     >
-                      {r.item_name}
+                      <span>
+                        {labelOf(r)}
+                        <MakerLine maker={r.manufacturer} />
+                      </span>
                       <Icon name="chevron-right" />
                     </Link>
                     <div className="badge-row" style={{ marginTop: 'var(--space-2)' }}>
                       <ProductGroupBadge group={r.product_group} />
                       {r.schedule ? <ScheduleBadge schedule={r.schedule} /> : null}
                     </div>
-                    <p className="font-small muted">
-                      {r.lot_number} · {r.location_name}
-                    </p>
+                    {isEmptyItemRow(r) ? null : (
+                      <p className="font-small muted">
+                        {r.lot_number} · {r.location_name}
+                      </p>
+                    )}
                     <p className="font-small-600 num">
-                      {P.col.onHand} {r.on_hand} · {P.col.reorderPoint} {r.reorder_point}
+                      {P.col.onHand} {formatQuantity(r.on_hand)} · {P.col.reorderPoint}{' '}
+                      {r.reorder_point}
                     </p>
                     <span className="tag-stack">
                       <ExpiryTag tag={r.expiry_tag} />

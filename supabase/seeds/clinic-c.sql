@@ -41,6 +41,9 @@ begin
     (clinic_c, cl1, 10, 'received', c_im),
     (clinic_c, cl2, 3, 'received', c_im),
     (clinic_c, cl3, 6, 'received', c_im);
+  -- PVS-028a sample data: default location, and a made-up manufacturer for the Drug item.
+  update public.items set default_location_id = c_loc where id in (c1, c2, c3);
+  update public.items set manufacturer = 'Calder Animal Health', strength = '1 g', dosage_form = 'powder for injection' where id = c2;
   insert into public.audit_log (clinic_id, category, action, actor_id, field, old_value, new_value) values
     (clinic_c, 'settings', 'clinic_added', owner_id, 'name', null, 'Test Clinic C'),
     (clinic_c, 'settings', 'clinic_added', owner_id, 'time_zone', null, 'America/New_York');

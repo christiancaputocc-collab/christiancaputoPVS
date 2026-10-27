@@ -1,4 +1,13 @@
-import { filterInventory, P, PRODUCT_GROUPS, sortInventory, type InventoryRow } from '@pvs/shared';
+import {
+  filterInventory,
+  itemLabel,
+  P,
+  PRODUCT_GROUPS,
+  sortInventory,
+  type InventoryRow,
+  formatQuantity,
+  isAdminRole,
+} from '@pvs/shared';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
@@ -16,6 +25,7 @@ import {
   ScheduleBadge,
   ZeroState,
 } from '../../src/components/ui';
+import { SwitchReminderBanner } from '../../src/components/Switch';
 import { useAuth } from '../../src/lib/auth';
 import { supabase } from '../../src/lib/supabase';
 import {
@@ -92,7 +102,7 @@ export default function Inventory() {
 }
 
 function InventoryForClinic() {
-  const { clinic } = useAuth();
+  const { clinic, me } = useAuth();
   const [rows, setRows] = useState<InventoryRow[] | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [failed, setFailed] = useState(false);
@@ -129,6 +139,7 @@ function InventoryForClinic() {
 
   return (
     <Screen>
+      <SwitchReminderBanner clinicId={clinic.id} admin={me ? isAdminRole(me.role) : false} />
       <H1>{P.inventoryTitle}</H1>
       {failed ? (
         <Banner kind="error" title={P.loadFailed}>
@@ -221,7 +232,12 @@ function InventoryForClinic() {
                 <Pressable
                   key={r.stock_lot_id}
                   accessibilityRole="link"
-                  accessibilityLabel={r.item_name}
+                  accessibilityLabel={itemLabel({
+                    name: r.item_name,
+                    product_group: r.product_group,
+                    strength: r.strength,
+                    dosage_form: r.dosage_form,
+                  })}
                   onPress={() =>
                     router.push({ pathname: '/inventory/[itemId]', params: { itemId: r.item_id } })
                   }
@@ -238,7 +254,14 @@ function InventoryForClinic() {
                   ]}
                 >
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-                    <Text style={[type('body', 600), { flex: 1 }]}>{r.item_name}</Text>
+                    <Text style={[type('body', 600), { flex: 1 }]}>
+                      {itemLabel({
+                        name: r.item_name,
+                        product_group: r.product_group,
+                        strength: r.strength,
+                        dosage_form: r.dosage_form,
+                      })}
+                    </Text>
                     <Icon name="chevron-right" />
                   </View>
                   <BadgeRow>
@@ -248,7 +271,7 @@ function InventoryForClinic() {
                   <Body small muted>{`${r.lot_number} · ${r.location_name}`}</Body>
                   <Text
                     style={[type('small', 600), { fontVariant: ['tabular-nums'] }]}
-                  >{`${P.col.onHand} ${r.on_hand} · ${P.col.reorderPoint} ${r.reorder_point}`}</Text>
+                  >{`${P.col.onHand} ${formatQuantity(r.on_hand)} · ${P.col.reorderPoint} ${r.reorder_point}`}</Text>
                   {r.expiry_tag || r.below_reorder_point ? (
                     <BadgeRow>
                       <ExpiryTag tag={r.expiry_tag} />

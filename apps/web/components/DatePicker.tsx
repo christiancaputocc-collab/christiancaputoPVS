@@ -197,14 +197,29 @@ export function DateField({
   error,
   bounds,
   today,
+  label,
+  help,
+  chooseName,
+  chooseNameSelected,
+  after,
+  className,
 }: {
-  name: 'from' | 'to';
-  field: 'From' | 'To';
+  name: string;
+  /** From or To on the history ranges; other uses pass `label` and the button names instead. */
+  field?: 'From' | 'To';
   value: string;
   onChange: (text: string) => void;
   error?: string;
   bounds: Bounds;
   today: IsoDate;
+  /** PVS-028a addendum (LAYOUT-028a §3.11 item 4): the label, help and calendar-button names. */
+  label?: string;
+  help?: string;
+  chooseName?: string;
+  chooseNameSelected?: (date: string) => string;
+  /** Rendered after the control on the same wrapping row (the switch date's Today button). */
+  after?: React.ReactNode;
+  className?: string;
 }) {
   const uid = useId();
   const inputId = `field-${name}`;
@@ -225,9 +240,13 @@ export function DateField({
 
   const parsed = parseTypedDate(value);
   const valid = parsed.kind === 'ok' && isWithin(parsed.date, bounds) ? parsed.date : null;
+  const f = field ?? 'From';
+  const plainName = chooseName ?? P.chooseDate(f);
   const buttonName = valid
-    ? P.chooseDateSelected(field, formatDisplayDate(valid))
-    : P.chooseDate(field);
+    ? chooseNameSelected
+      ? chooseNameSelected(formatDisplayDate(valid))
+      : P.chooseDateSelected(f, formatDisplayDate(valid))
+    : plainName;
 
   const close = (returnFocus = true) => {
     setOpen(false);
@@ -245,10 +264,19 @@ export function DateField({
     const w = wrapRef.current?.getBoundingClientRect();
     const p = popRef.current?.getBoundingClientRect();
     if (!w || !p) return;
-    setPlace({
-      right: w.left + p.width > window.innerWidth,
-      above: w.bottom + p.height > window.innerHeight && w.top - p.height > 0,
-    });
+    const right = w.left + p.width > window.innerWidth;
+    const above = w.bottom + p.height > window.innerHeight && w.top - p.height > 0;
+    setPlace({ right, above });
+    // Inside a modal dialog's scrolling body the popover would be clipped, so it is placed fixed
+    // to the viewport instead (LAYOUT-028a §3.11 item 4).
+    if (wrapRef.current?.closest('dialog')) {
+      const el = popRef.current!;
+      el.style.position = 'fixed';
+      el.style.top = above ? `${Math.max(8, w.top - p.height - 4)}px` : `${w.bottom + 4}px`;
+      el.style.left = right ? `${Math.max(8, w.right - p.width)}px` : `${w.left}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    }
   }, [open, compact]);
 
   // Desktop popover: a click outside closes with no change (focus back to the button).
@@ -296,63 +324,66 @@ export function DateField({
   ) : null;
 
   return (
-    <div className={`range-item date-field${error ? ' has-error' : ''}`}>
-      <label htmlFor={inputId}>{field === 'From' ? P.dateFrom : P.dateTo}</label>
+    <div className={`${className ?? 'range-item'} date-field${error ? ' has-error' : ''}`}>
+      <label htmlFor={inputId}>{label ?? (field === 'To' ? P.dateTo : P.dateFrom)}</label>
       <p className="help" id={helpId}>
-        {P.dateHint}
+        {help ?? P.dateHint}
       </p>
       <div className="range-msg" id={errId}>
         <FieldError message={error} />
       </div>
-      <div className="date-control" ref={wrapRef}>
-        <input
-          id={inputId}
-          name={name}
-          className="input"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          aria-describedby={[helpId, error ? errId : null].filter(Boolean).join(' ')}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={(e) => onChange(normalizeOnBlur(e.target.value))}
-        />
-        <button
-          ref={buttonRef}
-          type="button"
-          className="date-button"
-          aria-label={buttonName}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={dialogId}
-          onClick={() => (open ? close() : setOpen(true))}
-        >
-          <Icon name="calendar" />
-        </button>
-        {!compact && open ? (
-          <div
-            ref={popRef}
-            id={dialogId}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            className={`calendar-popover${place.right ? ' align-right' : ''}${place.above ? ' above' : ''}`}
-            onKeyDown={onPopKey}
+      <div className={after ? 'pv-date-row' : undefined}>
+        <div className="date-control" ref={wrapRef}>
+          <input
+            id={inputId}
+            name={name}
+            className="input"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            value={value}
+            aria-describedby={[helpId, error ? errId : null].filter(Boolean).join(' ')}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={(e) => onChange(normalizeOnBlur(e.target.value))}
+          />
+          <button
+            ref={buttonRef}
+            type="button"
+            className="date-button"
+            aria-label={buttonName}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-controls={dialogId}
+            onClick={() => (open ? close() : setOpen(true))}
           >
-            <span id={titleId} className="visually-hidden">
-              {P.chooseDate(field)}
-            </span>
-            {body}
-          </div>
-        ) : null}
+            <Icon name="calendar" />
+          </button>
+          {!compact && open ? (
+            <div
+              ref={popRef}
+              id={dialogId}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={titleId}
+              className={`calendar-popover${place.right ? ' align-right' : ''}${place.above ? ' above' : ''}`}
+              onKeyDown={onPopKey}
+            >
+              <span id={titleId} className="visually-hidden">
+                {plainName}
+              </span>
+              {body}
+            </div>
+          ) : null}
+        </div>
+        {after}
       </div>
       {compact ? (
         <Sheet
           id={dialogId}
           open={open}
           onClose={() => close()}
-          title={P.chooseDate(field)}
+          title={plainName}
           className="calendar-sheet"
           onOpened={() =>
             document

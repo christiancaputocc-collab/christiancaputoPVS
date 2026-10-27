@@ -1,0 +1,178 @@
+'use server';
+
+import {
+  fieldProblemFor,
+  isAdminRole,
+  isProductGroup,
+  P,
+  pvsCode,
+  todayInZone,
+  validateSwitchForm,
+  type FederalResult,
+  type ProductGroup,
+} from '@pvs/shared';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { requireShell } from '@/lib/session';
+import { supabaseServer } from '@/lib/supabase/server';
+
+/**
+ * PVS-028a addendum A4b: the scheduled group switch (LAYOUT-028a §3.11 to §3.13). Thin: the shared
+ * package checks the dialog's fields, the database (schedule_switch, cancel_switch, federal_check)
+ * has the last word, IM and Owner only (check 152).
+ */
+export interface SwitchActionState {
+  errors?: Record<string, string>;
+  banner?: string;
+  stamp?: number;
+  /** Scheduled (pending) or applied at once (done, a date of today). */
+  ok?: { status: 'pending' | 'done'; to: ProductGroup; date: string };
+}
+
+const s = (f: FormData, k: string) => String(f.get(k) ?? '');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const refused = (banner: string = P.serverRefusal): SwitchActionState => ({
+  banner,
+  stamp: Date.now(),
+});
+
+async function clinicToday(clinicId: string): Promise<string> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.from('clinics').select('time_zone').eq('id', clinicId).single();
+  return todayInZone(data?.time_zone ?? 'America/Chicago');
+}
+
+/** The Federal list check (S21 to S24), shown before any confirm (check 156). */
+export async function federalCheck(itemId: string): Promise<FederalResult> {
+  const { clinic, role } = await requireShell();
+  if (!isAdminRole(role) || !UUID.test(itemId)) return { kind: 'unavailable' };
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc('federal_check', {
+    p_clinic: clinic.id,
+    p_item: itemId,
+  });
+  if (error || !data) return { kind: 'unavailable' };
+  return data as FederalResult;
+}
+
+export async function scheduleSwitch(
+  _p: SwitchActionState,
+  f: FormData,
+): Promise<SwitchActionState> {
+  const { clinic, role } = await requireShell();
+  if (!isAdminRole(role)) return refused();
+  const itemId = s(f, 'item_id');
+  const from = s(f, 'from');
+  if (!UUID.test(itemId) || !isProductGroup(from)) return refused();
+  const into = from !== 'controlled_drug';
+  const v = {
+    to: into ? 'controlled_drug' : s(f, 'switch_to'),
+    date: s(f, 'switch_date'),
+    reason: s(f, 'reason'),
+    schedule: s(f, 'schedule'),
+    strength: s(f, 'strength'),
+    dosage_form: s(f, 'dosage_form'),
+    units_per_container: s(f, 'units_per_container'),
+  };
+  const { errors, date } = validateSwitchForm(v, {
+    from,
+    today: await clinicToday(clinic.id),
+    exemption: s(f, 'exemption') === '1',
+  });
+  if (Object.keys(errors).length || !date) return { errors, stamp: Date.now() };
+  const supabase = await supabaseServer();
+  const { data, error } = await supabase.rpc('schedule_switch', {
+    p_clinic: clinic.id,
+    p_item: itemId,
+    p_to: v.to as ProductGroup,
+    p_effective_on: date,
+    p_reason: v.reason.trim(),
+    p_schedule: into ? (v.schedule as 'II' | 'III' | 'IV' | 'V') : null,
+    p_strength: into ? v.strength.trim() : null,
+    p_dosage_form: into ? v.dosage_form.trim() : null,
+    p_units_per_container: into ? Number(v.units_per_container.trim()) : null,
+  });
+  if (error) {
+    const code = pvsCode(error.message);
+    if (code === 'federal_unavailable') return refused(P.federalUnavailable);
+    if (code === 'federal_block') return refused(P.federalBlockTitle);
+    const p = fieldProblemFor(error.message);
+    return p ? { errors: { [p.field]: p.message }, stamp: Date.now() } : refused();
+  }
+  revalidatePath('/app', 'layout');
+  const status = (data as { status?: string } | null)?.status === 'done' ? 'done' : 'pending';
+  return { ok: { status, to: v.to as ProductGroup, date }, stamp: Date.now() };
+}
+
+/** Cancel switch (S30, S31): back to Item detail with "Switch canceled." */
+export async function cancelSwitch(_p: SwitchActionState, f: FormData): Promise<SwitchActionState> {
+  const { clinic, role } = await requireShell();
+  if (!isAdminRole(role)) return refused();
+  const itemId = s(f, 'item_id');
+  const switchId = s(f, 'switch_id');
+  if (!UUID.test(itemId) || !UUID.test(switchId)) return refused();
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc('cancel_switch', {
+    p_clinic: clinic.id,
+    p_switch: switchId,
+  });
+  if (error) return refused();
+  revalidatePath('/app', 'layout');
+  redirect(`/app/inventory/${itemId}?saved=switch_canceled`);
+}
+
+/** Dismiss reminder (S29, §3.13): for this person only, stored on the server. */
+export async function dismissReminder(switchId: string): Promise<boolean> {
+  const { clinic, role } = await requireShell();
+  if (!isAdminRole(role) || !UUID.test(switchId)) return false;
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc('dismiss_switch_reminder', {
+    p_clinic: clinic.id,
+    p_switch: switchId,
+  });
+  revalidatePath('/app', 'layout');
+  return !error;
+}
+
+export interface ReportState {
+  errors?: Record<string, string>;
+  /** P4g: nothing was sent; the dialog keeps everything as typed. */
+  failed?: boolean;
+  sent?: boolean;
+  stamp?: number;
+}
+
+/**
+ * Report an issue (P4d to P4g; owner 14:51 CT; addendum check 185). The destination is one config
+ * setting, `PVS_REPORT_INBOX`, set before launch. No address is written anywhere in code, and there
+ * is no mailto path. While the setting is empty the stub sends nothing and fails safely (P4g).
+ * No mail transport exists in this ticket either, so a filled setting fails the same way until
+ * one is wired (a config and transport change, never a UI change).
+ */
+export async function sendReport(_p: ReportState, f: FormData): Promise<ReportState> {
+  const { clinic, role, session } = await requireShell();
+  if (!isAdminRole(role)) return { failed: true, stamp: Date.now() };
+  const details = s(f, 'details');
+  if (!details.trim()) return { errors: { details: P.enterReportDetails }, stamp: Date.now() };
+  const destination = process.env.PVS_REPORT_INBOX?.trim() ?? '';
+  const sent = destination
+    ? await deliverReport(destination, {
+        clinic: clinic.id,
+        item: s(f, 'item_id'),
+        label: s(f, 'label'),
+        ndc: s(f, 'ndc'),
+        matched_row: s(f, 'row_id'),
+        by: session.name,
+        at: new Date().toISOString(),
+        details: details.trim(),
+      })
+    : false;
+  return sent ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
+}
+
+/** The transport for a report. None is wired in PVS-028a, so this never reports success. */
+async function deliverReport(to: string, report: Record<string, string>): Promise<boolean> {
+  void to;
+  void report;
+  return false;
+}

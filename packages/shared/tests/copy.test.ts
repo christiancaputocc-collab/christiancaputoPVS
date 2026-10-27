@@ -5,9 +5,9 @@ const at = (path: string): unknown =>
   path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], P);
 
 describe('COPY-021 Rev 2 (PVS-022)', () => {
-  it('tags the 53 DEA lines as drafts pending professional review, each one a real key', () => {
-    expect(DEA_DRAFT_PENDING_REVIEW).toHaveLength(53);
-    expect(new Set(DEA_DRAFT_PENDING_REVIEW).size).toBe(53);
+  it('tags the DEA lines as drafts pending professional review (53, minus 2 retired Finished form keys, plus 22 from COPY-028a rev 3; PVS-028a addendum: COPY-028b ⚠ keys, moveOutControlledNote retired → 179), each one a real key', () => {
+    expect(DEA_DRAFT_PENDING_REVIEW).toHaveLength(179);
+    expect(new Set(DEA_DRAFT_PENDING_REVIEW).size).toBe(179);
     for (const k of DEA_DRAFT_PENDING_REVIEW) expect(at(k), k).toBeDefined();
     expect(DEA_DRAFT_PENDING_REVIEW).toContain('countPermissionHelp');
   });

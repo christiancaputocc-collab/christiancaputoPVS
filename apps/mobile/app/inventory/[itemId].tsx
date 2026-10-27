@@ -2,10 +2,15 @@ import {
   formatDate,
   formatDateTimeInZone,
   isAdminRole,
+  isDrugGroup,
+  itemLabel,
   P,
   sortInventory,
   type InventoryRow,
   type ItemDetail,
+  formatQuantity,
+  formatDisplayDate,
+  switchHistoryLine,
 } from '@pvs/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -23,6 +28,12 @@ import {
   ScheduleBadge,
   ZeroState,
 } from '../../src/components/ui';
+import {
+  loadPendingSwitch,
+  PendingSwitchCard,
+  SwitchReminderBanner,
+  type PendingSwitchRow,
+} from '../../src/components/Switch';
 import { useAuth } from '../../src/lib/auth';
 import { supabase } from '../../src/lib/supabase';
 import { color, space, type } from '../../src/theme';
@@ -42,7 +53,7 @@ type Change = {
   field: string;
   old_value: string | null;
   new_value: string | null;
-  reason: string;
+  reason: string | null;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -71,6 +82,7 @@ export default function ItemDetailScreen() {
   const [moves, setMoves] = useState<Move[]>([]);
   const [changes, setChanges] = useState<Change[]>([]);
   const [tz, setTz] = useState('America/Chicago');
+  const [pending, setPending] = useState<PendingSwitchRow | null>(null);
   const admin = me ? isAdminRole(me.role) : false;
 
   useEffect(() => {
@@ -90,6 +102,16 @@ export default function ItemDetailScreen() {
         .eq('item_id', itemId)
         .eq('clinic_id', clinic.id);
       const sorted = sortInventory((l ?? []) as InventoryRow[]);
+      // PVS-028a addendum §3.12: the pending switch card for every role, read-only on the phone.
+      setPending(await loadPendingSwitch(itemId));
+      {
+        const { data: tzRow } = await supabase
+          .from('clinics')
+          .select('time_zone')
+          .eq('id', clinic.id)
+          .single();
+        if (tzRow?.time_zone) setTz(tzRow.time_zone);
+      }
       if (admin) {
         // Only IM and Owner ask for history (decision 28); RLS returns nothing to anyone else (check 36).
         const { data: c } = await supabase
@@ -136,11 +158,24 @@ export default function ItemDetailScreen() {
       </Screen>
     );
   const controlled = item.product_group === 'controlled_drug';
+  const drug = isDrugGroup(item.product_group);
+  const label = itemLabel({
+    name: item.name,
+    product_group: item.product_group,
+    strength: item.strength,
+    dosage_form: item.dosage_form,
+  });
   const lotById = new Map(lots.map((l) => [l.stock_lot_id, l]));
   return (
     <Screen back={back}>
+      {clinic ? <SwitchReminderBanner clinicId={clinic.id} admin={admin} /> : null}
       <View style={{ gap: space[2] }}>
-        <H1>{item.name}</H1>
+        <H1>{label}</H1>
+        {item.manufacturer ? (
+          <Body small muted>
+            {item.manufacturer}
+          </Body>
+        ) : null}
         <Body small muted>
           {clinic?.name}
         </Body>
@@ -150,17 +185,22 @@ export default function ItemDetailScreen() {
           {item.below_reorder_point ? <BelowReorderTag /> : null}
         </BadgeRow>
       </View>
+      {pending ? <PendingSwitchCard p={pending} timeZone={tz} admin={admin} /> : null}
       <H2>{P.itemDetails}</H2>
       <Card style={{ gap: 0 }}>
+        {item.manufacturer ? <Row k={P.manufacturer} v={item.manufacturer} /> : null}
         <Row k={P.unit} v={item.unit} />
         <Row k={P.productGroup} v={P.productGroups[item.product_group]} />
         {controlled ? (
           <>
             <Row k={P.scheduleField} v={item.schedule ? P.schedule(item.schedule) : null} />
-            <Row k={P.finishedForm} v={item.finished_form} />
             <Row k={P.unitsPerContainer} v={item.units_per_container} />
           </>
         ) : null}
+        {drug && item.ndc ? <Row k={P.ndc} v={item.ndc} /> : null}
+        {drug && item.strength ? <Row k={P.strength} v={item.strength} /> : null}
+        {drug && item.dosage_form ? <Row k={P.dosageForm} v={item.dosage_form} /> : null}
+        <Row k={P.defaultLocation} v={item.default_location_name} />
         <Row k={P.col.reorderPoint} v={item.reorder_point} />
         <Row
           k={P.warningWindow}
@@ -179,7 +219,7 @@ export default function ItemDetailScreen() {
             </Body>
             <Body
               small
-            >{`${P.col.onHand} ${l.on_hand} · ${P.col.expires} ${formatDate(l.expires_on)}`}</Body>
+            >{`${P.col.onHand} ${formatQuantity(l.on_hand)} · ${P.col.expires} ${formatDate(l.expires_on)}`}</Body>
             {l.expiry_tag ? <ExpiryTag tag={l.expiry_tag} /> : null}
           </Card>
         ))
@@ -199,7 +239,7 @@ export default function ItemDetailScreen() {
                   </Body>
                   <Body
                     small
-                  >{`${P.col.change} ${m.change > 0 ? '+' : ''}${m.change} · ${P.movementReasons[m.reason as keyof typeof P.movementReasons] ?? m.reason}`}</Body>
+                  >{`${P.col.change} ${Number(m.change) > 0 ? '+' : ''}${formatQuantity(m.change)} · ${P.movementReasons[m.reason as keyof typeof P.movementReasons] ?? m.reason}`}</Body>
                   <Body
                     small
                     muted
@@ -219,10 +259,17 @@ export default function ItemDetailScreen() {
                     <Body small strong>
                       {formatDateTimeInZone(c.changed_at, tz)}
                     </Body>
-                    <Body
-                      small
-                    >{`${P.fields[c.field] ?? c.field}: ${c.old_value ?? P.dash} → ${c.new_value ?? P.dash}`}</Body>
-                    <Body small muted>{`${c.changed_by_name} · ${c.reason}`}</Body>
+                    <Body small>
+                      {switchHistoryLine(
+                        c.field,
+                        c.old_value,
+                        c.new_value,
+                        (g) => P.productGroups[g as keyof typeof P.productGroups] ?? g,
+                        (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? formatDisplayDate(d) : d),
+                      ) ??
+                        `${c.field === 'item_added' ? (P.history.item_added as string) : (P.fields[c.field] ?? c.field)}: ${c.old_value ?? P.dash} → ${c.new_value ?? P.dash}`}
+                    </Body>
+                    <Body small muted>{`${c.changed_by_name} · ${c.reason ?? P.dash}`}</Body>
                   </Card>
                 ))
               )}
