@@ -2725,3 +2725,45 @@ dialog.dialog.pv-sdialog[open] {
   margin-left: auto;
   flex: none;
 }
+
+/* PVS-028b B4: NDC search-and-autofill listbox suggestions. */
+.pv-ndc-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pv-ndc-suggestions {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+  background: var(--color-surface-base);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+  max-height: 16rem;
+  overflow-y: auto;
+  z-index: 12;
+}
+.pv-ndc-suggestion-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: var(--layout-target);
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text-default);
+}
+.pv-ndc-suggestion-btn:hover,
+.pv-ndc-suggestion-btn:focus-visible {
+  background: var(--color-brand-teal-50);
+}
+.pv-ndc-suggestion-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}

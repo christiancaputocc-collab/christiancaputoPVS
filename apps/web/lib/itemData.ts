@@ -6,19 +6,32 @@ import {
   type ItemFormValues,
   type ItemKey,
   type ItemRow,
+  type Schedule,
 } from '@pvs/shared';
 import { supabaseServer } from './supabase/server';
 
-/** What the Add and Edit item pages both need: locations, the other items, the clinic's window. */
+/** What the Add and Edit item pages both need: locations, the other items, the clinic's window, and controlled list. */
 export async function loadItemFormData(clinicId: string, exceptItem?: string) {
   const supabase = await supabaseServer();
-  const [loc, items, clinic] = await Promise.all([
+  const [loc, items, clinic, controlled, hist] = await Promise.all([
     supabase.from('locations').select('id, name').eq('clinic_id', clinicId).order('name'),
     supabase
       .from('item_rows')
       .select('item_id, item_name, manufacturer, product_group, strength, dosage_form')
       .eq('clinic_id', clinicId),
     supabase.from('clinics').select('warning_window_days').eq('id', clinicId).single(),
+    supabase
+      .from('clinic_controlled_drugs')
+      .select('drug_name, schedule')
+      .eq('clinic_id', clinicId)
+      .is('removed_at', null),
+    exceptItem
+      ? supabase
+          .from('item_changes')
+          .select('field, old_value, new_value')
+          .eq('item_id', exceptItem)
+          .in('field', ['item_name', 'name', 'item_added', 'ndc'])
+      : Promise.resolve({ data: [], error: null }),
   ]);
   if (loc.error || items.error || clinic.error) return null;
   const others: ItemKey[] = (
@@ -38,10 +51,28 @@ export async function loadItemFormData(clinicId: string, exceptItem?: string) {
       }),
       manufacturer: i.manufacturer,
     }));
+  const pastNames: string[] = [];
+  const pastNdcs: string[] = [];
+  for (const row of (hist.data ?? []) as {
+    field: string;
+    old_value: string | null;
+    new_value: string | null;
+  }[]) {
+    if (row.field === 'ndc') {
+      if (row.old_value) pastNdcs.push(row.old_value);
+      if (row.new_value) pastNdcs.push(row.new_value);
+    } else {
+      if (row.old_value) pastNames.push(row.old_value);
+      if (row.new_value) pastNames.push(row.new_value);
+    }
+  }
   return {
     locations: (loc.data ?? []) as { id: string; name: string }[],
     others,
     clinicWindowDays: (clinic.data?.warning_window_days as number | undefined) ?? 30,
+    clinicControlled: (controlled.data ?? []) as { drug_name: string; schedule: Schedule }[],
+    pastNames,
+    pastNdcs,
   };
 }
 

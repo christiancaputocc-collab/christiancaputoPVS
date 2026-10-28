@@ -7,7 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chooseClinic, signOut } from '@/app/app/auth-actions';
 import { AddClinicForm } from './ClinicDialogs';
 import { CancelButton, Dialog } from './Dialog';
-import { Badge, Icon } from './ui';
+import { sendAppReport, type ReportState } from '@/app/app/(shell)/inventory/switchActions';
+import { ErrorSummary, Field, SubmitButton, useFormAction } from './forms';
+import { SwitchDialog } from './SwitchDialog';
+import { Badge, Banner, Icon } from './ui';
 
 const NAV: Record<string, { href: string; label: string }> = {
   inventory: { href: '/app/inventory', label: P.nav.inventory },
@@ -80,13 +83,17 @@ export function ClinicRows({
 export function AccountMenu({
   name,
   role,
+  clinicName = '',
   accountSettings = true,
 }: {
   name: string;
   role: Role;
+  clinicName?: string;
   accountSettings?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const pathname = usePathname();
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -132,6 +139,19 @@ export function AccountMenu({
               {P.accountSettings}
             </Link>
           ) : null}
+          {accountSettings ? (
+            <button
+              type="button"
+              className="btn btn-tertiary"
+              onClick={() => {
+                setOpen(false);
+                setReportOpen(true);
+              }}
+            >
+              <Icon name="info" />
+              {P.reportIssue}
+            </button>
+          ) : null}
           <form action={signOut}>
             <button type="submit" className="btn btn-tertiary">
               <Icon name="log-out" />
@@ -140,7 +160,70 @@ export function AccountMenu({
           </form>
         </div>
       ) : null}
+      <AppReportDialog
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        screen={pathname ?? '/app/inventory'}
+        clinicName={clinicName}
+        role={role}
+      />
     </div>
+  );
+}
+
+function AppReportDialog({
+  open,
+  onClose,
+  screen,
+  clinicName,
+  role,
+}: {
+  open: boolean;
+  onClose: () => void;
+  screen: string;
+  clinicName: string;
+  role: Role;
+}) {
+  const [state, onSubmit, pending] = useFormAction<ReportState>(sendAppReport, {});
+  return (
+    <SwitchDialog
+      open={open}
+      onClose={onClose}
+      title={P.reportIssueTitle}
+      footer={
+        <>
+          <SubmitButton pending={pending} form="pv-app-report-form">
+            {P.sendReport}
+          </SubmitButton>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            {P.cancel}
+          </button>
+        </>
+      }
+    >
+      <form id="pv-app-report-form" className="form-stack" onSubmit={onSubmit} noValidate>
+        <ErrorSummary errors={state.errors ?? {}} order={['details']} focusKey={state.stamp} />
+        {state.failed ? <Banner kind="error" title={P.reportSendFailed} /> : null}
+        <input type="hidden" name="screen" value={screen} />
+        <p style={{ margin: 0 }}>{P.appReportHelp}</p>
+        <p className="muted" style={{ margin: 0 }}>
+          {P.appReportIncludes(screen, clinicName, ROLE_LABELS[role])}
+        </p>
+        <Field name="details" label={P.reportDetailsLabel} error={state.errors?.details}>
+          {({ id, describedBy }) => (
+            <textarea
+              id={id}
+              name="details"
+              className="input"
+              rows={3}
+              aria-required="true"
+              aria-describedby={describedBy}
+              aria-invalid={state.errors?.details ? true : undefined}
+            />
+          )}
+        </Field>
+      </form>
+    </SwitchDialog>
   );
 }
 
@@ -301,7 +384,7 @@ export function AppShell({
           </button>
         ) : null}
         <span className="appbar-spacer" />
-        <AccountMenu name={name} role={role} />
+        <AccountMenu name={name} role={role} clinicName={clinic.name} />
       </AppBar>
       <div className="shell">
         <nav id="main-nav" aria-label={P.mainNav} className={`sidenav${navOpen ? ' open' : ''}`}>

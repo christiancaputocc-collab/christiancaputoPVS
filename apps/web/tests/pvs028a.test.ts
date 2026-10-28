@@ -124,11 +124,11 @@ describe('Add item (checks 114, 116, 117, 121, 125, 126, 131; addendum 135 to 13
       expect(html).not.toContain('id="field-dosage_form"');
     }
   });
-  it('a Drug has one Item card with NDC first, required, and optional strength (159, 171)', () => {
+  it('a Drug has one Item card with NDC first and required strength and dosage form (159, 171, 195)', () => {
     const html = step2(filled({ product_group: 'non_controlled_drug' }));
     expect(html).not.toContain('h-drug');
     expect(html).not.toContain(P.drugDetailsHelp);
-    expect(html).not.toContain(P.drugDetailsControlledNote);
+    expect(html).toContain(P.drugDetailsNote);
     const at = (id: string) => html.indexOf(`for="field-${id}"`);
     expect(at('ndc')).toBeGreaterThan(-1);
     expect(at('ndc')).toBeLessThan(at('name'));
@@ -138,7 +138,8 @@ describe('Add item (checks 114, 116, 117, 121, 125, 126, 131; addendum 135 to 13
     expect(at('manufacturer')).toBeLessThan(at('unit'));
     const ndc = html.slice(at('ndc'), at('ndc') + 120);
     expect(ndc).not.toContain(P.optional);
-    expect(html.slice(at('strength'), at('strength') + 200)).toContain(P.optional);
+    expect(html.slice(at('strength'), at('strength') + 200)).not.toContain(P.optional);
+    expect(html.slice(at('dosage_form'), at('dosage_form') + 200)).not.toContain(P.optional);
     expect(html.slice(at('manufacturer'), at('manufacturer') + 200)).not.toContain(P.optional);
   });
   it('marks the Manufacturer optional only for Supplies and Perishables', () => {

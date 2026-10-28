@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
 import { color, gradient, gradientFallback, layout, radius, shadow, space, type } from '../theme';
 import { Sheet } from './Sheet';
-import { Body, Button, H1, Icon } from './ui';
+import { Banner, Body, Button, ErrorSummary, H1, Icon, TextField } from './ui';
 
 const appBarBg = {
   backgroundColor: gradientFallback['app-bar'],
@@ -108,6 +108,24 @@ export function AppBar({
   const insets = useSafeAreaInsets();
   const [account, setAccount] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportError, setReportError] = useState('');
+  const [reportFailed, setReportFailed] = useState(false);
+  const closeReport = () => {
+    setReportOpen(false);
+    setReportError('');
+    setReportFailed(false);
+  };
+  const submitReport = () => {
+    if (!reportDetails.trim()) {
+      setReportError(P.enterAppReportDetails);
+      setReportFailed(false);
+      return;
+    }
+    setReportError('');
+    setReportFailed(true);
+  };
   // PVS-027 (owner 16:20 CT): the Owner always gets the switcher, even with one clinic.
   const canSwitch = me?.role === 'owner' && !noClinic;
   return (
@@ -245,6 +263,21 @@ export function AppBar({
             }}
           />
         ) : null}
+        {me && !me.must_change_password ? (
+          <Button
+            kind="secondary"
+            icon="info"
+            label={P.reportIssue}
+            full
+            onPress={() => {
+              setAccount(false);
+              setReportDetails('');
+              setReportError('');
+              setReportFailed(false);
+              setReportOpen(true);
+            }}
+          />
+        ) : null}
         <Button
           kind="secondary"
           icon="log-out"
@@ -256,6 +289,33 @@ export function AppBar({
             router.replace('/sign-in');
           }}
         />
+      </Sheet>
+      <Sheet visible={reportOpen} onClose={closeReport} title={P.reportIssueTitle} hasInputs={true}>
+        <View style={{ gap: space[3] }}>
+          {reportError ? (
+            <ErrorSummary errors={{ details: reportError }} order={['details']} />
+          ) : null}
+          {reportFailed ? <Banner kind="error" title={P.reportSendFailed} /> : null}
+          <Body>{P.appReportHelp}</Body>
+          <Body muted>
+            {P.appReportIncludes(
+              back?.label ?? P.nav.inventory,
+              clinic?.name ?? '',
+              me ? ROLE_LABELS[me.role] : '',
+            )}
+          </Body>
+          <TextField
+            label={P.reportDetailsLabel}
+            value={reportDetails}
+            onChangeText={(t) => {
+              setReportDetails(t);
+              if (reportError) setReportError('');
+            }}
+            error={reportError || undefined}
+          />
+          <Button kind="primary" label={P.sendReport} full onPress={submitReport} />
+          <Button kind="secondary" label={P.cancel} full onPress={closeReport} />
+        </View>
       </Sheet>
       <Sheet
         visible={switching}

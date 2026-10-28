@@ -5,7 +5,7 @@
 import { isControlledGroup, isDrugGroup, itemLabel, normalizeKey } from './itemLabel';
 import { ndcState } from './ndc';
 import { P } from './placeholders';
-import { PRODUCT_GROUPS, SCHEDULES, type ProductGroup } from './roles';
+import { PRODUCT_GROUPS, SCHEDULES, type ProductGroup, type Schedule } from './roles';
 import { CUSTOM_UNIT_MAX, resolveUnit, UNIT_OTHER, unitChoice } from './units';
 import type { FieldErrors } from './validation';
 
@@ -109,6 +109,10 @@ export function isProductGroup(v: string): v is ProductGroup {
   return (PRODUCT_GROUPS as readonly string[]).includes(v);
 }
 
+export function isSchedule(v: string): v is Schedule {
+  return (SCHEDULES as readonly string[]).includes(v);
+}
+
 /**
  * The Add and Edit item checks, after Save only (house rule), in field order. Strength, dosage form
  * and NDC are looked at only for the drug groups; Schedule and Units per container only for
@@ -146,8 +150,8 @@ export function validateItemForm(
   if (v.warning_window_days.trim() && !isWhole(v.warning_window_days, 1))
     e.warning_window_days = P.enterWindow;
   if (drug) {
-    if (controlled && !v.strength.trim()) e.strength = P.enterStrength;
-    if (controlled && !v.dosage_form.trim()) e.dosage_form = P.enterDosageForm;
+    if (!v.strength.trim()) e.strength = P.enterStrength;
+    if (!v.dosage_form.trim()) e.dosage_form = P.enterDosageForm;
   }
   if (opts.needsReason && !(opts.reason ?? '').trim()) e.reason = P.enterReason;
   // Insertion order follows checks, not the form; the summary lists errors in form order.

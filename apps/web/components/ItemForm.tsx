@@ -3,8 +3,10 @@
 import {
   changeAddGroup,
   createHoldGate,
+  DEA_SCHEDULES_URL,
   duplicateMessage,
   findDuplicates,
+  findNdcCatalogByDigits,
   formatNdc,
   formLabel,
   formUnit,
@@ -13,21 +15,28 @@ import {
   isControlledGroup,
   isDrugGroup,
   isProductGroup,
+  isSchedule,
   ITEM_FIELD_ORDER,
+  itemLabel,
   leavingControlledBlocked,
+  matchControlledForGate,
   ndcDigits,
   ndcFromBarcode,
   P,
   resolveUnit,
   SCHEDULES,
+  searchNdcCatalog,
   touchesControlled,
   unitChoice,
   validateItemForm,
+  type ControlledGateMatch,
   type IsoDate,
   type ItemFormValues,
   type ItemKey,
+  type NdcCatalogEntry,
   type NdcPattern,
   type ProductGroup,
+  type Schedule,
 } from '@pvs/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -37,6 +46,7 @@ import {
   saveItem,
   type ItemActionState,
 } from '@/app/app/(shell)/inventory/itemActions';
+import { sendReport, type ReportState } from '@/app/app/(shell)/inventory/switchActions';
 import { GroupRow, GroupStep, StepLine } from './AddItemSteps';
 import { BarcodeList } from './BarcodeList';
 import { CancelButton, Dialog } from './Dialog';
@@ -79,6 +89,12 @@ export interface ItemFormProps {
    * Add item itself always opens on step 1.
    */
   initialStep?: 1 | 2;
+  /** B5: Clinic's custom controlled substances for the controlled-substance gate. */
+  clinicControlled?: { drug_name: string; schedule: Schedule }[];
+  /** B5: Edit item's historical names from item_changes. */
+  pastNames?: string[];
+  /** B5: Edit item's historical NDCs from item_changes. */
+  pastNdcs?: string[];
 }
 
 const optionalMark = (
@@ -91,10 +107,10 @@ const optionalMark = (
 const TEN_DIGITS = /^\d{10}$/;
 
 /**
- * PVS-028a Add item and Edit item (LAYOUT-028a §3, addendum §3.8 to §3.10). Add is two steps: the
- * product group, then the fields that group uses. Edit opens on the fields with the Product group
- * card first. The checks run after Save on the server, which answers with the error summary in
- * field order; the database checks the same rules again. The duplicate warning is a status line.
+ * PVS-028a / PVS-028b Add item and Edit item (LAYOUT-028a §3, BRIEF-028b B1–B5). Add is two steps:
+ * the product group, then the fields that group uses. Edit opens on the fields with the Product
+ * group card first. The checks run after Save on the server, which answers with the error summary
+ * in field order; the database checks the same rules again. The duplicate warning is a status line.
  */
 export function ItemForm({
   itemId,
@@ -110,6 +126,9 @@ export function ItemForm({
   today,
   backHref,
   initialStep,
+  clinicControlled = [],
+  pastNames = [],
+  pastNdcs = [],
 }: ItemFormProps) {
   const edit = !!itemId;
   const router = useRouter();
@@ -133,6 +152,7 @@ export function ItemForm({
   const [stepStamp, setStepStamp] = useState(0);
   const groupRadio = useRef<HTMLDivElement | null>(null);
   const ndcRef = useRef<HTMLInputElement>(null);
+  const ndcBoxRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // A2c: the NDC note after a barcode commit, the dash-format pick, the source row's line.
@@ -140,12 +160,25 @@ export function ItemForm({
   const [pickDigits, setPickDigits] = useState<string | null>(null);
   const [pick, setPick] = useState<NdcPattern | null>(null);
   const [rowNotes, setRowNotes] = useState<Record<number, string>>({});
+  // B4: NDC search-and-autofill dropdown & status announcement.
+  const [ndcOpen, setNdcOpen] = useState(false);
+  const [catalogNote, setCatalogNote] = useState<string | null>(null);
   // S1 and the into-Controlled-now confirms on Edit.
   const [blockedNote, setBlockedNote] = useState(false);
   const [switchOpen, setSwitchOpen] = useState(false);
   const switchButton = useRef<HTMLButtonElement>(null);
   const [confirm, setConfirm] = useState<0 | 1 | 2>(0);
   const confirmed = useRef(false);
+
+  // B5: Mandatory controlled-substance pop-up gate when saving as a non-controlled item.
+  const [gateMatch, setGateMatch] = useState<ControlledGateMatch | null>(null);
+  const [gateSchedule, setGateSchedule] = useState<Schedule | ''>('');
+  const [gateUpc, setGateUpc] = useState('');
+  const [gateReason, setGateReason] = useState('');
+  const [gateErrors, setGateErrors] = useState<Record<string, string>>({});
+  const [gateStamp, setGateStamp] = useState(0);
+  const [gateReportOpen, setGateReportOpen] = useState(false);
+  const gateBypass = useRef(false);
 
   const [dup, setDup] = useState<string | null>(null);
   // QA-028a D1: a warning that appears while the pointer is down on Save is held until it's
@@ -191,6 +224,18 @@ export function ItemForm({
     return () => window.removeEventListener('popstate', onPop);
   }, [edit]);
 
+  // Close NDC suggestions listbox when clicking outside.
+  useEffect(() => {
+    if (!ndcOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (ndcBoxRef.current && !ndcBoxRef.current.contains(e.target as Node)) {
+        setNdcOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [ndcOpen]);
+
   const set = <K extends keyof ItemFormValues>(k: K, val: ItemFormValues[K]) => {
     setV((p) => ({ ...p, [k]: val }));
     setCleared(null);
@@ -218,14 +263,24 @@ export function ItemForm({
   const showReason = reasonNeeded || !!errors.reason;
   const intoNow = edit && intoControlledNow(initial.product_group, !!hasRecords, v.product_group);
 
-  const checkDuplicate = () =>
+  const ndcMatches = useMemo(
+    () => (drug && ndcOpen ? searchNdcCatalog(v.ndc, 8) : []),
+    [drug, ndcOpen, v.ndc],
+  );
+
+  const checkDuplicateFor = (nextValues: ItemFormValues) =>
     gate.set(
       duplicateMessage(
-        formLabel(v),
-        v.manufacturer,
-        findDuplicates({ label: formLabel(v), manufacturer: v.manufacturer }, others),
+        formLabel(nextValues),
+        nextValues.manufacturer,
+        findDuplicates(
+          { label: formLabel(nextValues), manufacturer: nextValues.manufacturer },
+          others,
+        ),
       ),
     );
+
+  const checkDuplicate = () => checkDuplicateFor(v);
 
   const takenRow =
     state.barcodeTaken !== undefined
@@ -249,6 +304,7 @@ export function ItemForm({
         setPickDigits(null);
         setPick(null);
         setRowNotes({});
+        setCatalogNote(null);
       }
     } else setCleared(null);
     setBuiltFor(group);
@@ -265,18 +321,66 @@ export function ItemForm({
     }
   };
 
-  // ---------------------------------------------------------------- NDC (A2c)
+  // ---------------------------------------------------------------- NDC (A2c + B4)
+  const applyNdcCatalogEntry = (entry: NdcCatalogEntry) => {
+    const targetGroup: ProductGroup =
+      entry.schedule && !pending
+        ? 'controlled_drug'
+        : group && isDrugGroup(group)
+          ? group
+          : 'non_controlled_drug';
+    const u = unitChoice(targetGroup, entry.unit);
+    const nextValues: ItemFormValues = {
+      ...v,
+      product_group: targetGroup,
+      ndc: entry.ndc,
+      name: entry.name,
+      strength: entry.strength,
+      dosage_form: entry.dosage_form,
+      manufacturer: entry.manufacturer,
+      ...u,
+      schedule: entry.schedule ?? v.schedule,
+      units_per_container: entry.units_per_container
+        ? String(entry.units_per_container)
+        : v.units_per_container,
+    };
+    setV(nextValues);
+    if (!edit) setBuiltFor(targetGroup);
+    setCleared(null);
+    setNdcOpen(false);
+    setPickDigits(null);
+    setPick(null);
+    setNdcNote({ kind: 'none' });
+    setNdcEditedAt(state.stamp);
+    setCatalogNote(
+      entry.schedule
+        ? P.ndcCatalogFilledControlled(entry.ndc, entry.schedule)
+        : P.ndcCatalogFilled(entry.ndc),
+    );
+    checkDuplicateFor(nextValues);
+  };
+
   const typeNdc = (val: string) => {
     set('ndc', val);
     setNdcEditedAt(state.stamp);
     setNdcNote({ kind: 'none' });
+    setCatalogNote(null);
     setPickDigits(null);
     setPick(null);
+    setNdcOpen(true);
   };
   const blurNdc = () => {
-    if (TEN_DIGITS.test(v.ndc.trim()) && pickDigits === null) setPickDigits(v.ndc.trim());
+    if (TEN_DIGITS.test(v.ndc.trim()) && pickDigits === null && ndcMatches.length === 0) {
+      setPickDigits(v.ndc.trim());
+    }
   };
   const fillFromBarcode = (digits: string, previous: string, row?: number) => {
+    const cat = findNdcCatalogByDigits(digits);
+    if (cat) {
+      applyNdcCatalogEntry(cat);
+      if (row !== undefined) setRowNotes({ [row]: P.barcodeNdcRead(cat.ndc) });
+      return;
+    }
     set('ndc', digits);
     setNdcNote({ kind: 'filled', previous });
     setPickDigits(digits);
@@ -328,6 +432,36 @@ export function ItemForm({
   };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    // B5: Mandatory controlled-substance pop-up gate when saving as a non-controlled item.
+    if (group !== 'controlled_drug' && !gateBypass.current) {
+      if (!(edit && pending && initial.product_group === 'controlled_drug')) {
+        const matched = matchControlledForGate({
+          name: v.name,
+          ndc: drug ? v.ndc : '',
+          clinicControlled,
+          pastNames,
+          pastNdcs,
+        });
+        if (matched) {
+          e.preventDefault();
+          const initialSched = matched.schedule ?? (isSchedule(v.schedule) ? v.schedule : '');
+          const initialUpc =
+            v.units_per_container.trim() ||
+            (matched.catalogEntry?.units_per_container
+              ? String(matched.catalogEntry.units_per_container)
+              : '');
+          const formReason = String(new FormData(e.currentTarget).get('reason') ?? '');
+          setGateSchedule(initialSched);
+          setGateUpc(initialUpc);
+          setGateReason(formReason);
+          setGateErrors({});
+          setGateMatch(matched);
+          return;
+        }
+      }
+    }
+    gateBypass.current = false;
+
     if (intoNow && !confirmed.current) {
       // Into Controlled drug with history (check 145): confirm 1 and 2 first, when the form is
       // otherwise ready to save. With errors, the server answers as usual.
@@ -346,6 +480,47 @@ export function ItemForm({
     }
     confirmed.current = false;
     onSubmit(e);
+  };
+
+  const confirmGateSwitch = () => {
+    if (!gateMatch) return;
+    const currentUnit =
+      resolveUnit(group, v.unit, v.custom_unit) || gateMatch.catalogEntry?.unit || '';
+    const u = unitChoice('controlled_drug', currentUnit);
+    const nextValues: ItemFormValues = {
+      ...v,
+      product_group: 'controlled_drug',
+      ndc: v.ndc.trim() || gateMatch.catalogEntry?.ndc || '',
+      name: v.name.trim() || gateMatch.catalogEntry?.name || '',
+      strength: v.strength.trim() || gateMatch.catalogEntry?.strength || '',
+      dosage_form: v.dosage_form.trim() || gateMatch.catalogEntry?.dosage_form || '',
+      manufacturer: v.manufacturer.trim() || gateMatch.catalogEntry?.manufacturer || '',
+      ...u,
+      schedule: gateSchedule,
+      units_per_container: gateUpc.trim(),
+    };
+    const errs = validateItemForm(nextValues, {
+      needsReason: edit,
+      reason: gateReason,
+    });
+    if (Object.keys(errs).length > 0) {
+      setGateErrors(errs);
+      setGateStamp(Date.now());
+      return;
+    }
+    setGateErrors({});
+    setV(nextValues);
+    if (!edit) setBuiltFor('controlled_drug');
+    setGateMatch(null);
+    gateBypass.current = true;
+    confirmed.current = true;
+    requestAnimationFrame(() => {
+      if (formRef.current && edit) {
+        const reasonInput = formRef.current.elements.namedItem('reason') as HTMLInputElement | null;
+        if (reasonInput) reasonInput.value = gateReason;
+      }
+      formRef.current?.requestSubmit();
+    });
   };
 
   if (!edit && locations.length === 0) {
@@ -527,14 +702,12 @@ export function ItemForm({
                 <h2 className="font-h4" id="h-item">
                   {P.itemSection}
                 </h2>
-                {controlled ? (
-                  <p className="settings-context muted">{P.drugDetailsControlledNote}</p>
-                ) : null}
+                {drug ? <p className="settings-context muted">{P.drugDetailsNote}</p> : null}
               </div>
             </div>
             <div className="pv-fields">
               {drug ? (
-                <div>
+                <div ref={ndcBoxRef} className="pv-ndc-box">
                   <Field
                     name="ndc"
                     label={P.ndc}
@@ -554,10 +727,67 @@ export function ItemForm({
                           aria-required="true"
                           aria-describedby={describedBy}
                           aria-invalid={errors.ndc ? true : undefined}
+                          onFocus={() => setNdcOpen(true)}
                           onChange={(e) => typeNdc(e.target.value)}
                           onBlur={blurNdc}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape' && ndcOpen) {
+                              e.stopPropagation();
+                              setNdcOpen(false);
+                            }
+                          }}
                         />
+                        {ndcMatches.length > 0 ? (
+                          <ul
+                            role="listbox"
+                            aria-label={P.ndcSuggestionsLabel}
+                            className="pv-ndc-suggestions"
+                          >
+                            {ndcMatches.map((m) => {
+                              const label = itemLabel({
+                                name: m.name,
+                                product_group: m.schedule
+                                  ? 'controlled_drug'
+                                  : 'non_controlled_drug',
+                                strength: m.strength,
+                                dosage_form: m.dosage_form,
+                              });
+                              return (
+                                <li
+                                  key={m.ndc}
+                                  role="option"
+                                  aria-selected={v.ndc.trim() === m.ndc}
+                                >
+                                  <button
+                                    type="button"
+                                    className="pv-ndc-suggestion-btn"
+                                    onMouseDown={(ev) => {
+                                      ev.preventDefault();
+                                      applyNdcCatalogEntry(m);
+                                    }}
+                                    onClick={() => applyNdcCatalogEntry(m)}
+                                  >
+                                    <span className="pv-ndc-suggestion-main">
+                                      {P.ndcSuggestionLine(label, m.manufacturer, m.ndc)}
+                                    </span>
+                                    {m.schedule ? (
+                                      <span className="badge badge-brand">
+                                        {P.schedule(m.schedule)}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        ) : null}
                         <div role="status">
+                          {catalogNote ? (
+                            <p className="preview-line">
+                              <Icon name="info" size={18} />
+                              <span>{catalogNote}</span>
+                            </p>
+                          ) : null}
                           {ndcMissing ? (
                             <p className="pv-warn">
                               <Icon name="triangle-alert" size={18} />
@@ -589,7 +819,12 @@ export function ItemForm({
               ) : (
                 <input type="hidden" name="ndc" value={v.ndc} />
               )}
-              <Field name="name" label={P.name} help={P.itemNameHelp} error={errors.name}>
+              <Field
+                name="name"
+                label={P.name}
+                help={drug ? P.drugNameHelp : P.itemNameHelp}
+                error={errors.name}
+              >
                 {({ id, describedBy }) => (
                   <>
                     <input
@@ -618,8 +853,8 @@ export function ItemForm({
               </Field>
               {drug ? (
                 <>
-                  {textField('strength', P.strength, P.strengthHelp, controlled)}
-                  {textField('dosage_form', P.dosageForm, P.dosageFormHelp, controlled)}
+                  {textField('strength', P.strength, P.strengthHelp, true)}
+                  {textField('dosage_form', P.dosageForm, P.dosageFormHelp, true)}
                 </>
               ) : (
                 <>
@@ -815,7 +1050,7 @@ export function ItemForm({
                       id={id}
                       name="reason"
                       className="input"
-                      defaultValue=""
+                      defaultValue={gateReason}
                       autoComplete="off"
                       aria-required="true"
                       aria-describedby={describedBy}
@@ -825,6 +1060,8 @@ export function ItemForm({
                 </Field>
               </div>
             </section>
+          ) : edit && gateReason ? (
+            <input type="hidden" name="reason" value={gateReason} />
           ) : null}
 
           {edit ? (
@@ -876,6 +1113,222 @@ export function ItemForm({
           onClose={() => setDelOpen(false)}
           itemId={itemId}
           label={savedLabel ?? ''}
+        />
+      ) : null}
+
+      {/* B5: Mandatory controlled-substance pop-up gate when saving as a non-controlled item */}
+      {gateMatch ? (
+        <SwitchDialog
+          open={!gateReportOpen}
+          onClose={() => setGateMatch(null)}
+          title={P.controlledGateTitle}
+          strong
+          footer={
+            <div className="switch-footer">
+              <div className="dialog-actions">
+                <button type="button" className="btn btn-primary" onClick={confirmGateSwitch}>
+                  {edit ? P.controlledGateSwitchAndSave : P.controlledGateSwitchAndAdd}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setGateMatch(null)}
+                >
+                  {P.cancel}
+                </button>
+              </div>
+              <div className="switch-links">
+                <a
+                  href={DEA_SCHEDULES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-tertiary"
+                >
+                  {P.deaSchedulesLink}
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-tertiary"
+                  onClick={() => setGateReportOpen(true)}
+                >
+                  {P.reportIssue}
+                </button>
+              </div>
+            </div>
+          }
+        >
+          <div className="form-stack">
+            <ErrorSummary errors={gateErrors} order={[...ITEM_FIELD_ORDER]} focusKey={gateStamp} />
+            <p style={{ margin: 0 }}>
+              {gateMatch.source === 'clinic_list'
+                ? P.controlledGateClinicLead(
+                    formLabel(v) || v.name.trim() || gateMatch.substance,
+                    gateMatch.substance,
+                    gateMatch.schedules,
+                    group ? P.productGroups[group] : P.productGroups.non_controlled_drug,
+                  )
+                : gateMatch.source === 'ndc_catalog' && gateMatch.catalogEntry
+                  ? P.controlledGateCatalogLead(
+                      formLabel(v) || v.name.trim() || gateMatch.substance,
+                      gateMatch.catalogEntry.ndc,
+                      gateMatch.schedules,
+                      group ? P.productGroups[group] : P.productGroups.non_controlled_drug,
+                    )
+                  : P.controlledGateFederalLead(
+                      formLabel(v) || v.name.trim() || gateMatch.substance,
+                      gateMatch.entry,
+                      gateMatch.schedules,
+                      group ? P.productGroups[group] : P.productGroups.non_controlled_drug,
+                    )}
+            </p>
+            <p className="muted" style={{ margin: 0 }}>
+              {P.controlledGateHowToSave}
+            </p>
+            {!drug || !v.ndc.trim() ? (
+              <Field
+                name="ndc"
+                label={P.ndc}
+                help={P.ndcHelp}
+                error={gateErrors.ndc || gateErrors.ndc_format}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={v.ndc}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-describedby={describedBy}
+                    aria-invalid={gateErrors.ndc || gateErrors.ndc_format ? true : undefined}
+                    onChange={(e) => set('ndc', e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+            {!drug || !v.strength.trim() ? (
+              <Field
+                name="strength"
+                label={P.strength}
+                help={P.strengthHelp}
+                error={gateErrors.strength}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={v.strength}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-describedby={describedBy}
+                    aria-invalid={gateErrors.strength ? true : undefined}
+                    onChange={(e) => set('strength', e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+            {!drug || !v.dosage_form.trim() ? (
+              <Field
+                name="dosage_form"
+                label={P.dosageForm}
+                help={P.dosageFormHelp}
+                error={gateErrors.dosage_form}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={v.dosage_form}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-describedby={describedBy}
+                    aria-invalid={gateErrors.dosage_form ? true : undefined}
+                    onChange={(e) => set('dosage_form', e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+            {!v.manufacturer.trim() ? (
+              <Field
+                name="manufacturer"
+                label={P.manufacturer}
+                help={P.manufacturerHelp}
+                error={gateErrors.manufacturer}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={v.manufacturer}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-describedby={describedBy}
+                    aria-invalid={gateErrors.manufacturer ? true : undefined}
+                    onChange={(e) => set('manufacturer', e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+            <SelectField
+              name="schedule"
+              label={P.scheduleField}
+              error={gateErrors.schedule}
+              placeholder=""
+              defaultValue={gateSchedule}
+              options={SCHEDULES.map((x) => ({ value: x, label: P.schedule(x) }))}
+              onChange={(x) => setGateSchedule(isSchedule(x) ? x : '')}
+            />
+            <Field
+              name="units_per_container"
+              label={P.unitsPerContainer}
+              help={P.unitsPerContainerHelp}
+              error={gateErrors.units_per_container}
+            >
+              {({ id, describedBy }) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={gateUpc}
+                  autoComplete="off"
+                  aria-required="true"
+                  aria-describedby={describedBy}
+                  aria-invalid={gateErrors.units_per_container ? true : undefined}
+                  onChange={(e) => setGateUpc(e.target.value)}
+                />
+              )}
+            </Field>
+            {edit ? (
+              <Field
+                name="reason"
+                label={P.reason}
+                help={P.reasonHelpControlled}
+                error={gateErrors.reason}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={gateReason}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-describedby={describedBy}
+                    aria-invalid={gateErrors.reason ? true : undefined}
+                    onChange={(e) => setGateReason(e.target.value)}
+                  />
+                )}
+              </Field>
+            ) : null}
+          </div>
+        </SwitchDialog>
+      ) : null}
+
+      {gateMatch && gateReportOpen ? (
+        <GateReportDialog
+          open={gateReportOpen}
+          onClose={() => setGateReportOpen(false)}
+          itemId={itemId}
+          itemLabelText={formLabel(v) || v.name.trim() || gateMatch.substance}
+          ndc={v.ndc}
+          match={`${gateMatch.substance}${gateMatch.schedule ? ` (Schedule ${gateMatch.schedule})` : ''}`}
         />
       ) : null}
 
@@ -962,6 +1415,67 @@ export function ItemForm({
         />
       ) : null}
     </>
+  );
+}
+
+function GateReportDialog({
+  open,
+  onClose,
+  itemId,
+  itemLabelText,
+  ndc,
+  match,
+}: {
+  open: boolean;
+  onClose: () => void;
+  itemId?: string;
+  itemLabelText: string;
+  ndc: string;
+  match: string;
+}) {
+  const [state, onSubmit, pending] = useFormAction<ReportState>(sendReport, {});
+  return (
+    <SwitchDialog
+      open={open}
+      onClose={onClose}
+      title={P.reportIssueTitle}
+      footer={
+        <>
+          <SubmitButton pending={pending} form="pv-gate-report-form">
+            {P.sendReport}
+          </SubmitButton>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
+            {P.cancel}
+          </button>
+        </>
+      }
+    >
+      <form id="pv-gate-report-form" className="form-stack" onSubmit={onSubmit} noValidate>
+        <ErrorSummary errors={state.errors ?? {}} order={['details']} focusKey={state.stamp} />
+        {state.failed ? <Banner kind="error" title={P.reportSendFailed} /> : null}
+        <input type="hidden" name="item_id" value={itemId ?? 'new'} />
+        <input type="hidden" name="item_label" value={itemLabelText} />
+        <input type="hidden" name="ndc" value={ndc} />
+        <input type="hidden" name="match" value={match} />
+        <p style={{ margin: 0 }}>{P.reportHelp}</p>
+        <p className="muted" style={{ margin: 0 }}>
+          {P.reportIncludes}
+        </p>
+        <Field name="details" label={P.reportDetailsLabel} error={state.errors?.details}>
+          {({ id, describedBy }) => (
+            <textarea
+              id={id}
+              name="details"
+              className="input"
+              rows={3}
+              aria-required="true"
+              aria-describedby={describedBy}
+              aria-invalid={state.errors?.details ? true : undefined}
+            />
+          )}
+        </Field>
+      </form>
+    </SwitchDialog>
   );
 }
 
