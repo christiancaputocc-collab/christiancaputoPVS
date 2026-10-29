@@ -1,7 +1,9 @@
 import {
   EMPTY_ITEM_FORM,
+  extractItemHistory,
   itemFormFromSaved,
   itemLabel,
+  type ItemChangeHistoryRow,
   type ItemDetail,
   type ItemFormValues,
   type ItemKey,
@@ -51,21 +53,7 @@ export async function loadItemFormData(clinicId: string, exceptItem?: string) {
       }),
       manufacturer: i.manufacturer,
     }));
-  const pastNames: string[] = [];
-  const pastNdcs: string[] = [];
-  for (const row of (hist.data ?? []) as {
-    field: string;
-    old_value: string | null;
-    new_value: string | null;
-  }[]) {
-    if (row.field === 'ndc') {
-      if (row.old_value) pastNdcs.push(row.old_value);
-      if (row.new_value) pastNdcs.push(row.new_value);
-    } else {
-      if (row.old_value) pastNames.push(row.old_value);
-      if (row.new_value) pastNames.push(row.new_value);
-    }
-  }
+  const { pastNames, pastNdcs } = extractItemHistory((hist.data ?? []) as ItemChangeHistoryRow[]);
   return {
     locations: (loc.data ?? []) as { id: string; name: string }[],
     others,
