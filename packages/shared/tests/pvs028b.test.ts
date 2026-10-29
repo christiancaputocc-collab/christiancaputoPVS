@@ -135,12 +135,12 @@ describe('PVS-028b B1–B6 shared logic (Checks 195–218)', () => {
       defaultSchedule: 'III',
     });
 
-    // Synonym match (Telazol -> Tiletamine and zolazepam, III)
+    // Brand name in NDC catalog (Telazol -> ndc_catalog, III)
     const tel = matchControlledForGate({ name: 'Telazol', ndc: '99999-999-99' });
     expect(tel).toMatchObject({
-      source: 'federal',
+      source: 'ndc_catalog',
       by: 'name',
-      entry: 'Tiletamine and zolazepam',
+      entry: 'Telazol',
       schedules: 'III',
       defaultSchedule: 'III',
     });
