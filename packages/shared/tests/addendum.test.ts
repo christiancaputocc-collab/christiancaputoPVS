@@ -341,11 +341,11 @@ describe('check 193 & check 194 (owner 2026-10-27 09:21 & 09:25 CT)', () => {
   it('uses COPY-028b P7 Option A wording for ndcHelp and ndcShape and keeps both in DEA_DRAFT_PENDING_REVIEW (194)', async () => {
     const { DEA_DRAFT_PENDING_REVIEW } = await import('../src');
     expect(P.ndcHelp).toBe(
-      'The 10-digit National Drug Code on the package, for example 12345-678-90. Type it with its dashes.',
+      'Type an NDC to search and fill drug details, or enter 4-4-2, 5-3-2, or 5-4-1 with dashes.',
     );
     expect(P.ndcShape).toBe('Enter the 10-digit NDC as printed, for example 12345-678-90');
     expect(DEA_DRAFT_PENDING_REVIEW).toContain('ndcHelp');
     expect(DEA_DRAFT_PENDING_REVIEW).toContain('ndcShape');
-    expect(DEA_DRAFT_PENDING_REVIEW.length).toBe(179);
+    expect(DEA_DRAFT_PENDING_REVIEW.length).toBe(192);
   });
 });

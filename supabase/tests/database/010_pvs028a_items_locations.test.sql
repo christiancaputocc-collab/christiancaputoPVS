@@ -192,8 +192,8 @@ select is((pg_temp.err($$select pg_temp.sv(null, 'Test Sup', null, 'box', 'not_m
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test Sup', null, 'box', 'perishables', null, 5, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', null, null, null, null)$$))[1],
   'pvs:controlled_only', '117: ... or with units per container');
 select lives_ok($$select pg_temp.sv(null, 'Test Drug Blank Facts', 'Acme', 'tablet', 'non_controlled_drug', null, null,
-  pg_temp.loc('Test Loc A Pharmacy'), 3, null, '{}', '12345-678-91', null, null, null)$$,
-  '117, 130: a Drug saves with strength and dosage form blank');
+  pg_temp.loc('Test Loc A Pharmacy'), 3, null, '{}', '12345-678-91', '10 mg', 'tablet', null)$$,
+  '117, 195: a Drug with NDC, strength, and dosage form is accepted');
 select lives_ok($$select pg_temp.sv(null, 'Test New Controlled', 'Acme', 'mL', 'controlled_drug', 'III', 10,
   pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-92', '5 mg/mL', 'injectable solution', null)$$,
   '131: adding a Controlled drug item needs no reason');
@@ -204,7 +204,7 @@ select is((pg_temp.err($$select pg_temp.sv(null, 'Test Dup Barcode', null, 'box'
   '0611111111116|' || pg_temp.item('Test Butorphanol 10 mg/mL'),
   '120: the refusal names the barcode and the item that has it');
 
-select is((pg_temp.err($$select pg_temp.sv(null, 'Test Drug No Maker', null, 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-93', null, null, null)$$))[1],
+select is((pg_temp.err($$select pg_temp.sv(null, 'Test Drug No Maker', null, 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-93', '10 mg', 'tablet', null)$$))[1],
   'pvs:invalid:manufacturer', '126: a Drug without a manufacturer is refused by the server');
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test Ctl No Maker', '   ', 'mL', 'controlled_drug', 'II', 10, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-93', '1 mg', 'tablet', null)$$))[1],
   'pvs:invalid:manufacturer', '126: spaces count as no manufacturer');
@@ -213,13 +213,13 @@ select lives_ok($$select pg_temp.sv(null, 'Test Perishable No Maker', null, 'can
 
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test Ndc', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678', null, null, null)$$))[1],
   'pvs:invalid:ndc', '121: 12345-678 is refused');
-select lives_ok($$select pg_temp.sv(null, 'Test Ndc 1', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-90', null, null, null)$$,
+select lives_ok($$select pg_temp.sv(null, 'Test Ndc 1', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-678-90', '10 mg', 'tablet', null)$$,
   '121: 12345-678-90 is accepted');
 -- Addendum (BRIEF-028a-addendum, checks 136 to 138): the NDC is required on a drug and must use
 -- one of the three dash patterns; ten bare numbers need a format choice (P5h), so the server refuses them.
-select lives_ok($$select pg_temp.sv(null, 'Test Ndc 2', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '1234-5678-90', null, null, null)$$,
+select lives_ok($$select pg_temp.sv(null, 'Test Ndc 2', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '1234-5678-90', '10 mg', 'tablet', null)$$,
   '121, 137: 1234-5678-90 (4-4-2) is accepted');
-select lives_ok($$select pg_temp.sv(null, 'Test Ndc 3', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-6789-0', null, null, null)$$,
+select lives_ok($$select pg_temp.sv(null, 'Test Ndc 3', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '12345-6789-0', '10 mg', 'tablet', null)$$,
   '121, 137: 12345-6789-0 (5-4-1) is accepted');
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test Ndc 4', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 1, null, '{}', '1234567890', null, null, null)$$))[1],
   'pvs:invalid:ndc_format', '137: ten bare numbers are refused until a format is chosen');
@@ -321,8 +321,8 @@ select is(private.item_label('Exam gloves M', '75 mg', 'tablet', 'not_medication
   '129: Supplies show the name only, even with kept values');
 select is(private.item_label('Carprofen 75 mg', '75 mg', 'chewable tablet', 'non_controlled_drug'),
   'Carprofen 75 mg chewable tablet', '129: a part the name ends with is not repeated');
-select is(private.item_label('Hydro', '2 mg/mL', 'ER tablet', 'controlled_drug'), 'Hydro 2 mg/mL ER tablet',
-  '129: "ER tablet" keeps its capitals');
+select is(private.item_label('Hydro', '2 mg/mL', 'ER tablet', 'controlled_drug'), 'Hydro 2 mg/mL er tablet',
+  '129, 198: dosage form is always lowercased in the display label (PVS-028b B2)');
 
 -- ------------------------------------------------------------------------- others can't set up (124)
 select pg_temp.act_as('vet@clinic-a.pvs.test');

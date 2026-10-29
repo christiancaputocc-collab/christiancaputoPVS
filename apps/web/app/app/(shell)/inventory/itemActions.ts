@@ -28,7 +28,10 @@ export interface ItemActionState extends ActionState {
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const failed = (): ItemActionState => ({ banner: P.serverRefusal, stamp: Date.now() });
+const failed = (banner: string = P.serverRefusal): ItemActionState => ({
+  banner,
+  stamp: Date.now(),
+});
 
 /** The form's values as FormData carries them. */
 function readItemForm(f: FormData): ItemFormValues {
@@ -51,9 +54,9 @@ function readItemForm(f: FormData): ItemFormValues {
 }
 
 /**
- * Add item and Edit item (BRIEF-028a rev note 3). The form is checked here after Save; the database
- * checks the same rules again and has the last word. A new item goes to its page with "added"; an
- * edit goes back to the item with "Changes saved."
+ * Add item and Edit item (BRIEF-028a rev note 3, BRIEF-028b B1–B5). The form is checked here after
+ * Save; the database checks the same rules again and has the last word. A new item goes to its page
+ * with "added"; an edit goes back to the item with "Changes saved."
  */
 export async function saveItem(_p: ItemActionState, f: FormData): Promise<ItemActionState> {
   const { clinic, role } = await requireShell();
@@ -92,7 +95,11 @@ export async function saveItem(_p: ItemActionState, f: FormData): Promise<ItemAc
     p_reason: s(f, 'reason').trim() || null,
   });
   if (error) {
-    if (pvsCode(error.message) === 'barcode_taken') {
+    const code = pvsCode(error.message);
+    if (code === 'controlled_substance_block') {
+      return failed(P.controlledGateServerRefusal);
+    }
+    if (code === 'barcode_taken') {
       // detail is "barcode|item id": name the other item, as the sentence in COPY-028a I12 does.
       const [barcode, otherId] = (error.details ?? '').split('|');
       let message: string = P.serverRefusal;

@@ -210,6 +210,19 @@ export const DEA_DRAFT_PENDING_REVIEW = [
   'ndcFromBarcode',
   'ndcNotInBarcode',
   'ndcMissing',
+  'drugNameHelp',
+  'drugDetailsNote',
+  'ndcSuggestionsLabel',
+  'ndcCatalogFilled',
+  'ndcCatalogFilledControlled',
+  'controlledGateTitle',
+  'controlledGateFederalLead',
+  'controlledGateClinicLead',
+  'controlledGateCatalogLead',
+  'controlledGateHowToSave',
+  'controlledGateChangeAndAdd',
+  'controlledGateChangeAndSave',
+  'controlledSubstanceServerRefusal',
 ] as const;
 
 /**
@@ -672,6 +685,7 @@ export const P = {
     switchDone: (label: string, group: string) => `Switch done. ${label} is now in ${group}.`,
     switchCanceled: 'Scheduled switch canceled.',
     reportSent: 'Report sent. The item stays a Controlled drug until the list is updated.',
+    appReportSent: 'Report sent.',
     accountAdded: (name: string) => `Account added for ${name}.`,
     accountSaved: (name: string) => `Changes saved for ${name}.`,
     // T11
@@ -942,7 +956,9 @@ export const P = {
   goToLocations: 'Go to Locations',
   addItemNote: 'Saved items show in Inventory with 0 on hand until stock is received.',
   auditNoteItem: 'This change is saved in the item’s change history.',
-  itemNameHelp: 'As it reads on the label, for example Carprofen 75 mg chewable tablets.',
+  itemNameHelp: 'As it reads on the package, for example Exam gloves M or Prescription renal diet.',
+  drugNameHelp:
+    'The drug name only, for example Gabapentin or Carprofen. Enter strength and dosage form below.', // ⚠ DRAFT
   manufacturer: 'Manufacturer',
   manufacturerHelp:
     'Who makes it, as on the label, for example Zoetis. Required for drugs. It shows next to the name in lists.',
@@ -985,18 +1001,36 @@ export const P = {
   removeBarcode: (n: number) => `Remove barcode ${n}`,
   barcodeTaken: (label: string, maker: string | null | undefined) =>
     `This barcode already belongs to ${itemInSentence(label, maker)}`,
-  drugDetailsHelp: 'NDC is required. Strength and dosage form are optional.', // COPY-028b P5j ⚠ DRAFT
+  drugDetailsHelp: 'NDC, strength, and dosage form are required for every drug.', // ⚠ DRAFT
+  drugDetailsNote:
+    'Together with the name, strength and dosage form make up how the drug is shown in lists and records.', // ⚠ DRAFT
   drugDetailsControlledNote:
-    'Required for Controlled drug items. Together with the name, they make up how the drug is shown in lists and records.', // ⚠ DRAFT
+    'Together with the name, strength and dosage form make up how the drug is shown in lists and records.', // ⚠ DRAFT
   ndc: 'NDC', // ⚠ DRAFT
   ndcHelp:
-    'The 10-digit National Drug Code on the package, for example 12345-678-90. Type it with its dashes.', // COPY-028b P7a ⚠ DRAFT
+    'Type an NDC to search and fill drug details, or enter 4-4-2, 5-3-2, or 5-4-1 with dashes.', // ⚠ DRAFT
   ndcShape: 'Enter the 10-digit NDC as printed, for example 12345-678-90', // COPY-028b P7b ⚠ DRAFT
+  ndcSuggestionsLabel: 'Matching NDC products', // ⚠ DRAFT
+  ndcCatalogMeta: (
+    ndc: string,
+    manufacturer: string,
+    count?: number | null,
+    unit?: string | null,
+  ) =>
+    count && unit
+      ? `NDC ${ndc} · ${manufacturer} · ${count} ${unit} per container`
+      : `NDC ${ndc} · ${manufacturer}`,
+  ndcSuggestionLine: (label: string, manufacturer: string, ndc: string) =>
+    `${label} · ${manufacturer} · NDC ${ndc}`,
+  ndcCatalogFilled: (ndc: string) =>
+    `Filled drug details from NDC ${ndc}. Check they match the package.`, // ⚠ DRAFT
+  ndcCatalogFilledControlled: (ndc: string, schedule: string) =>
+    `Filled drug details from NDC ${ndc} and changed product group to Controlled drug (Schedule ${schedule}).`, // ⚠ DRAFT
   strength: 'Strength', // ⚠ DRAFT
   strengthHelp: 'For example, 75 mg or 10 mg/mL.',
   enterStrength: 'Enter the strength',
   dosageForm: 'Dosage form', // ⚠ DRAFT
-  dosageFormHelp: 'Lowercase, for example tablet, injectable solution or oral suspension.',
+  dosageFormHelp: 'For example, tablet, capsule, injectable solution or oral suspension.',
   enterDosageForm: 'Enter the dosage form',
   reasonTitle: 'Reason for this change', // ⚠ DRAFT
   reasonHelpControlled:
@@ -1096,6 +1130,47 @@ export const P = {
   enterReportDetails: 'Describe what looks wrong',
   sendReport: 'Send report',
   reportSendFailed: 'Couldn’t send your report. Your text is still here. Try again later.',
+  appReportHelp: 'Tell us what went wrong or what looks off on this page.',
+  appReportIncludes: (page: string, clinic: string, roleLabel: string) =>
+    `Your report includes this screen (${page}), your clinic (${clinic}), and your role (${roleLabel}).`,
+  reportHelp: 'For example, it isn’t a controlled substance, or the schedule shown is wrong.',
+  reportIncludes: 'Your report includes this item, its NDC and the matched list row.',
+  reportDetailsLabel: 'What looks wrong?',
+  enterAppReportDetails: 'Describe the issue before sending.',
+  deaSchedulesLink: 'See DEA’s controlled substance list',
+  // PVS-028b B5: Controlled-substance gate on Add/Edit item (⚠ DRAFT)
+  controlledGateTitle: 'This is a controlled substance',
+  controlledGateFederalLead: (
+    label: string,
+    entry: string,
+    scheduleText: string,
+    groupName: string,
+  ) =>
+    `${label} matches ${entry} (Schedule ${scheduleText.replace(/^Schedule\s+/i, '')}) on the federal controlled substance list. Controlled substances cannot be saved as ${groupName}.`,
+  controlledGateClinicLead: (
+    label: string,
+    drugName: string,
+    schedule: string,
+    groupName: string,
+  ) =>
+    `${label} matches ${drugName} (Schedule ${schedule}) on this clinic’s controlled drug list. Controlled substances cannot be saved as ${groupName}.`,
+  controlledGateCatalogLead: (label: string, ndc: string, schedule: string, groupName: string) =>
+    `NDC ${ndc} (${label}) is a Schedule ${schedule} controlled substance. Controlled substances cannot be saved as ${groupName}.`,
+  controlledGateHowToSave:
+    'To save this item, change its product group to Controlled drug and confirm its schedule and units per container below, or cancel to go back.',
+  controlledGateSubmitAdd: 'Change to Controlled drug and add item',
+  controlledGateSubmitEdit: 'Change to Controlled drug and save',
+  controlledGateSwitchAndAdd: 'Change to Controlled drug and add item',
+  controlledGateSwitchAndSave: 'Change to Controlled drug and save',
+  controlledGateChangeAndAdd: 'Change to Controlled drug and add item',
+  controlledGateChangeAndSave: 'Change to Controlled drug and save',
+  controlledGateReportPrompt: 'Does this look wrong? Report an issue and we’ll check this product.',
+  controlledSubstanceRefused:
+    'This item matches a controlled substance and must be saved as a Controlled drug.',
+  controlledSubstanceServerRefusal:
+    'This item matches a controlled substance and must be saved as a Controlled drug.',
+  controlledGateServerRefusal:
+    'This item matches a controlled substance and must be saved as a Controlled drug.',
   // Limited exemption override (O1 to O7)
   exemptionAvailable:
     'This item’s NDC is on DEA’s exempt products list. You can schedule a switch out of Controlled drug, with a reason.',

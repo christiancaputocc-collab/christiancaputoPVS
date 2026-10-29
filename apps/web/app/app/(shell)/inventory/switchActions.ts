@@ -170,7 +170,30 @@ export async function sendReport(_p: ReportState, f: FormData): Promise<ReportSt
   return sent ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
 }
 
-/** The transport for a report. None is wired in PVS-028a, so this never reports success. */
+/**
+ * PVS-028b B6 (owner 12:55 CT, Checks 215–218): App-wide "Report an issue" reachable by every
+ * signed-in user in every role. Uses the same `PVS_REPORT_INBOX` destination and safe-failure contract.
+ */
+export async function sendAppReport(_p: ReportState, f: FormData): Promise<ReportState> {
+  const { clinic, role, session } = await requireShell();
+  const details = s(f, 'details');
+  if (!details.trim()) return { errors: { details: P.enterAppReportDetails }, stamp: Date.now() };
+  const destination = process.env.PVS_REPORT_INBOX?.trim() ?? '';
+  const sent = destination
+    ? await deliverReport(destination, {
+        clinic: clinic.id,
+        clinic_name: clinic.name,
+        role,
+        screen: s(f, 'screen'),
+        by: session.name,
+        at: new Date().toISOString(),
+        details: details.trim(),
+      })
+    : false;
+  return sent ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
+}
+
+/** The transport for a report. None is wired in PVS-028a/028b, so this never reports success. */
 async function deliverReport(to: string, report: Record<string, string>): Promise<boolean> {
   void to;
   void report;

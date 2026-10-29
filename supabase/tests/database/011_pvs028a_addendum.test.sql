@@ -318,7 +318,7 @@ select is((pg_temp.err($$select pg_temp.sv(null, 'Test No Unit', null, '  ', 'no
   'pvs:invalid:unit', '143: no unit is refused (Supplies)');
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test No Unit', null, '', 'perishables', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', null, null, null, null)$$))[1],
   'pvs:invalid:unit', '143: ... (Perishables)');
-select is((pg_temp.err($$select pg_temp.sv(null, 'Test No Unit', 'Acme', '', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '12345-678-81', null, null, null)$$))[1],
+select is((pg_temp.err($$select pg_temp.sv(null, 'Test No Unit', 'Acme', '', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '12345-678-81', '10 mg', 'tablet', null)$$))[1],
   'pvs:invalid:unit', '143: ... (Drug)');
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test No Unit', 'Acme', '', 'controlled_drug', 'IV', 1, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '12345-678-81', '1 mg', 'tablet', null)$$))[1],
   'pvs:invalid:unit', '143: ... (Controlled drug)');
@@ -338,7 +338,7 @@ select is((pg_temp.err($$select pg_temp.sv(pg_temp.item('Test Hydromorphone 2 mg
   'pvs:invalid:ndc_required', '177: an older drug with no NDC is refused on its next save, even for another change');
 select is((pg_temp.err($$select pg_temp.sv(null, 'Test Ndc Pick', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '3123456789', null, null, null)$$))[1],
   'pvs:invalid:ndc_format', '180, 183: ten digits from a barcode or typed are refused until a format is picked');
-select lives_ok($$select pg_temp.sv(null, 'Test Ndc Pick', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '31234-567-89', null, null, null)$$,
+select lives_ok($$select pg_temp.sv(null, 'Test Ndc Pick', 'Acme', 'tablet', 'non_controlled_drug', null, null, pg_temp.loc('Test Loc A Pharmacy'), 2, '{}', '31234-567-89', '10 mg', 'tablet', null)$$,
   '180: ... and saved in the picked format');
 
 -- ------------------------------------------------------------------------- decimals (160) and sample NDCs (178)

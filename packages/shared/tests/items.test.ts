@@ -79,17 +79,18 @@ describe('item label (COPY-028a section 0; checks 122, 129)', () => {
         }),
       ).toBe('Carprofen');
   });
-  it('lowers the first letter of the dosage form only when the second is lowercase', () => {
+  it('capitalizes leading letter of drug name and lowercases dosage form (PVS-028b B2)', () => {
     const l = (form: string) =>
       itemLabel({
-        name: 'X',
+        name: 'gabapentin',
         product_group: 'non_controlled_drug',
-        strength: '1 mg',
+        strength: '100mg',
         dosage_form: form,
       });
-    expect(l('Injectable solution')).toBe('X 1 mg injectable solution');
-    expect(l('ER tablet')).toBe('X 1 mg ER tablet');
-    expect(l('mL')).toBe('X 1 mg mL');
+    expect(l('Injectable solution')).toBe('Gabapentin 100mg injectable solution');
+    expect(l('Capsules')).toBe('Gabapentin 100mg capsules');
+    expect(l('CAPSULES')).toBe('Gabapentin 100mg capsules');
+    expect(l('ER tablet')).toBe('Gabapentin 100mg er tablet');
   });
   it('does not repeat a part the name already ends with (COPY 0.3)', () => {
     expect(
@@ -107,7 +108,7 @@ describe('item label (COPY-028a section 0; checks 122, 129)', () => {
         strength: '10 mg',
         dosage_form: 'chewable tablet',
       }),
-    ).toBe('Carprofen 75 mg  Chewable tablet 10 mg');
+    ).toBe('Carprofen 75 mg  chewable tablet 10 mg');
     expect(
       itemLabel({
         name: 'Carprofen 75 MG',
@@ -157,14 +158,19 @@ describe('validation after Save (checks 116, 117, 125, 126, 130, 131)', () => {
         .manufacturer,
     ).toBe(P.enterManufacturer);
   });
-  it('a Drug saves with strength and dosage form blank, a Controlled drug does not (117, 130)', () => {
+  it('both Drug and Controlled drug require strength and dosage form (PVS-028b B1; 195–197)', () => {
     const drug = form({
       ...supply,
       product_group: 'non_controlled_drug',
       manufacturer: 'Zoetis',
       ndc: '1234-5678-90',
+      strength: '75 mg',
+      dosage_form: 'chewable tablet',
     });
     expect(validateItemForm(drug)).toEqual({});
+    const drugNoFacts = validateItemForm({ ...drug, strength: '', dosage_form: ' ' });
+    expect(drugNoFacts.strength).toBe(P.enterStrength);
+    expect(drugNoFacts.dosage_form).toBe(P.enterDosageForm);
     const noStrength = validateItemForm({ ...controlled, strength: '', dosage_form: ' ' });
     expect(noStrength.strength).toBe(P.enterStrength);
     expect(noStrength.dosage_form).toBe(P.enterDosageForm);

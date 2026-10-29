@@ -18,3 +18,4 @@ export * from './items';
 export * from './ndc';
 export * from './units';
 export * from './switch';
+export * from './ndcCatalog';
