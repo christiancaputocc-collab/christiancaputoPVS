@@ -14,7 +14,7 @@ export default function ChooseClinic() {
       <ClinicRows
         onPick={(id) => {
           choose(id);
-          router.replace('/inventory');
+          router.replace('/scan-or-type');
         }}
       />
     </Screen>

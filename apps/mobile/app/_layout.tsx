@@ -10,7 +10,7 @@ const PUBLIC = new Set(['sign-in', 'forgot-password']);
 /**
  * Routing rules (G1): signed out → Sign in; a temporary password → S1b and nothing else (the server
  * also refuses that account's data until it changes it); an Owner with 2+ clinics → Choose a clinic
- * after every sign-in; then Inventory.
+ * after every sign-in; then Scan or type (PVS-028d).
  */
 function Gate() {
   const { ready, session, me, clinic } = useAuth();
@@ -31,7 +31,7 @@ function Gate() {
       return;
     }
     if (PUBLIC.has(first) || first === 'change-password' || first === '') {
-      router.replace('/inventory');
+      router.replace('/scan-or-type');
     }
   }, [ready, session, me, clinic, first]);
   if (!ready)

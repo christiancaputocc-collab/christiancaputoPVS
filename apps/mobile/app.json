@@ -9,7 +9,18 @@
     "userInterfaceStyle": "light",
     "ios": { "bundleIdentifier": "test.pvs.app", "supportsTablet": false },
     "android": { "package": "test.pvs.app" },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan barcodes and take a photo of the label.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
     "experiments": { "typedRoutes": false }
   }
 }

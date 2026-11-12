@@ -9,6 +9,7 @@ import {
   withEmptyItems,
   type InventoryRow,
   type ItemRow,
+  type ScanItem,
   formatQuantity,
 } from '@pvs/shared';
 import Link from 'next/link';
@@ -25,6 +26,7 @@ import {
 import { MakerLine } from '@/components/ItemName';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
+import { ScanOrType } from '@/components/ScanOrType';
 import { InventoryFilters } from './InventoryFilters';
 
 const PAGE = 50; // A8: page size is the Engineer's call.
@@ -37,12 +39,17 @@ export default async function InventoryPage({
   const sp = await searchParams;
   const { clinic, role } = await requireShell();
   const supabase = await supabaseServer();
-  const [rowsRes, itemsRes, locRes] = await Promise.all([
+  const [rowsRes, itemsRes, locRes, barcodeRes, itemNdcRes] = await Promise.all([
     supabase.from('inventory_rows').select('*').eq('clinic_id', clinic.id),
     supabase.from('item_rows').select('*').eq('clinic_id', clinic.id),
     supabase.from('locations').select('id, name').eq('clinic_id', clinic.id).order('name'),
+    supabase.from('item_barcodes').select('item_id, barcode').eq('clinic_id', clinic.id),
+    supabase
+      .from('items')
+      .select('id, ndc, schedule, default_location_id')
+      .eq('clinic_id', clinic.id),
   ]);
-  if (rowsRes.error || itemsRes.error || locRes.error) {
+  if (rowsRes.error || itemsRes.error || locRes.error || barcodeRes.error || itemNdcRes.error) {
     return (
       <>
         <h1 tabIndex={-1}>{P.inventoryTitle}</h1>
@@ -66,6 +73,37 @@ export default async function InventoryPage({
       dosage_form: r.dosage_form,
     });
   const locations = (locRes.data ?? []) as { id: string; name: string }[];
+  const barcodesByItem = new Map<string, string[]>();
+  for (const row of (barcodeRes.data ?? []) as { item_id: string; barcode: string }[]) {
+    const list = barcodesByItem.get(row.item_id) ?? [];
+    list.push(row.barcode);
+    barcodesByItem.set(row.item_id, list);
+  }
+  const ndcByItem = new Map(
+    (
+      (itemNdcRes.data ?? []) as {
+        id: string;
+        ndc: string | null;
+        schedule: string | null;
+        default_location_id: string | null;
+      }[]
+    ).map((r) => [r.id, r] as const),
+  );
+  const scanItems: ScanItem[] = ((itemsRes.data ?? []) as ItemRow[]).map((r) => {
+    const extra = ndcByItem.get(r.item_id);
+    return {
+      item_id: r.item_id,
+      item_name: r.item_name,
+      manufacturer: r.manufacturer,
+      product_group: r.product_group,
+      strength: r.strength,
+      dosage_form: r.dosage_form,
+      ndc: extra?.ndc ?? null,
+      barcodes: barcodesByItem.get(r.item_id) ?? [],
+      default_location_id: extra?.default_location_id ?? r.default_location_id,
+      schedule: extra?.schedule ?? r.schedule,
+    };
+  });
   // BRIEF-024: an unknown group in the address is ignored (All), not an empty list.
   const filters = { location: sp.location ?? null, group: normalizeProductGroup(sp.group ?? null) };
   const rows = filterInventory(all, filters);
@@ -94,6 +132,7 @@ export default async function InventoryPage({
           </Link>
         ) : null}
       </div>
+      <ScanOrType items={scanItems} locations={locations} />
       {all.length === 0 ? (
         <EmptyPanel
           image="/brand/empty-state-inventory.svg"

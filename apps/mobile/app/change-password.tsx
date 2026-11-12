@@ -46,7 +46,7 @@ export default function ChangePassword() {
     await supabase.auth.refreshSession();
     await reload();
     setToast(P.passwordSavedBanner);
-    router.replace('/inventory');
+    router.replace('/scan-or-type');
   };
   return (
     <Plain>
