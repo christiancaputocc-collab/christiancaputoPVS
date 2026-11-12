@@ -21,6 +21,8 @@
         }
       ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": { "typedRoutes": false },
+    "owner": "snickers8888",
+    "extra": { "eas": { "projectId": "2b20d985-764d-4bcf-8abd-a14992937010" } }
   }
 }
