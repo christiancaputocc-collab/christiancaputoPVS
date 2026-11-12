@@ -9,7 +9,20 @@
     "userInterfaceStyle": "light",
     "ios": { "bundleIdentifier": "test.pvs.app", "supportsTablet": false },
     "android": { "package": "test.pvs.app" },
-    "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": { "typedRoutes": false }
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan barcodes and take a photo of the label.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": false },
+    "owner": "snickers8888",
+    "extra": { "eas": { "projectId": "2b20d985-764d-4bcf-8abd-a14992937010" } }
   }
 }

@@ -1349,6 +1349,57 @@ export const P = {
   imVetNote:
     'If they’re a Veterinarian, that stays Yes. Otherwise it starts at No. You can change it later in Users and roles.',
   save: 'Save',
+
+  // PVS-028d Scan or type / receive-after-ID (BRIEF-028d §5; owner 2026-11-05 20:05 CT).
+  scanOrTypeTitle: 'Scan or type',
+  scanOrTypeHelp: 'Scan a barcode or type the product name.',
+  scanOrTypePlaceholder: 'Product name',
+  scanBarcodePlaceholder: 'Barcode or NDC',
+  scanCameraPermission: 'Camera access is off. Type a name or enter a barcode instead.',
+  scanNoMatches: 'No items match that name.',
+  scanPickListTitle: 'Choose an item',
+  scanExactOpened: 'Opened the matching item.',
+  addToInventory: 'Add to inventory',
+  viewDetails: 'View details',
+  receiveQuantity: 'Quantity',
+  receiveLocation: 'Storage location',
+  receiveLot: 'Lot',
+  receiveExpiration: 'Expiration date',
+  receiveLotPrefillHelp: 'Filled from the barcode. Check it matches the bottle.',
+  receiveExpirationPrefillHelp: 'Filled from the barcode. Check it matches the bottle.',
+  receiveSave: 'Mark received',
+  receiveSaved: 'Received.',
+  labelPhoto: 'Label photo',
+  // BRIEF-028d addendum §2–3 (owner 2026-11-06 10:31 CT): phone and desktop differ.
+  labelPhotoHelpPhone:
+    "Take a photo of the label so lot and expiration are visible. We'll fill what we can; check it matches the bottle.",
+  labelPhotoHelpDesktop: 'Optional. Saved with this receipt.',
+  labelPhotoAddPhone: 'Take photo',
+  labelPhotoAddDesktop: 'Upload photo',
+  labelPhotoRemove: 'Remove photo',
+  // BRIEF-028d addendum "Wording fix (2026-11-12)" (owner approved 2026-11-12 11:03 CT). Phone only.
+  labelPhotoCameraPermission: 'Camera access is off. You can still type the label details.',
+  labelPhotoFilledHelp: 'Filled from the photo. Check it against the label.',
+  unknownBarcodeTitle: 'This barcode isn’t in your inventory',
+  unknownBarcodeLead:
+    'Create a new item while receiving, or link this barcode to an item you already have.',
+  createItemAndReceive: 'Create item and receive',
+  linkBarcodeToExisting: 'Link this barcode to an existing item',
+  linkBarcodeSearchHelp: 'Search by product name, then attach this barcode.',
+  linkBarcodeAttached: 'Barcode linked. Add the stock next.',
+  drugFactsConfirmTitle: 'Confirm drug details',
+  drugFactsConfirmLead: 'Check these details before you continue.',
+  drugFactsConfirmContinue: 'Looks right — continue',
+  drugFactsTypeByHand: 'Type details by hand',
+  drugFactsCatalogUnavailable:
+    'Catalog lookup isn’t available. Type the details by hand. Your clinic list still works on this device.',
+  sampleBarcodesTitle: 'Sample barcodes',
+  sampleBarcodesHelp: 'For demos. Same samples on phone and computer.',
+  enterQuantity: 'Enter the quantity.',
+  enterLocation: 'Choose a storage location.',
+  enterLot: 'Enter the lot.',
+  enterExpiration: 'Enter the expiration date.',
+  serialNotUsed: 'Serials from GS1 are ignored in Phase 2.',
 } as const;
 
 export type PasswordMessageKey =

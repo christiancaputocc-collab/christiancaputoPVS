@@ -1020,6 +1020,27 @@ export function ItemForm({
                 <p className="settings-context muted">{P.barcodesHelp(formUnit(v))}</p>
               </div>
             </div>
+            <Field name="item_scan" label={P.scanOrTypeTitle} help={P.scanOrTypeHelp}>
+              {({ id, describedBy }) => (
+                <input
+                  id={id}
+                  className="input"
+                  aria-describedby={describedBy}
+                  placeholder={P.scanBarcodePlaceholder}
+                  autoComplete="off"
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const code = (e.target as HTMLInputElement).value.trim();
+                    if (!code) return;
+                    const next = [...v.barcodes.filter((b) => b.trim()), code];
+                    set('barcodes', next.length ? next : ['']);
+                    commitBarcode(Math.max(0, next.length - 1), code);
+                    (e.target as HTMLInputElement).value = '';
+                  }}
+                />
+              )}
+            </Field>
             <BarcodeList
               name="barcode"
               values={v.barcodes}
