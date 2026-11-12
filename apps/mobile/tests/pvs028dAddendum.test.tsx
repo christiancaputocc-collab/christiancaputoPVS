@@ -211,7 +211,41 @@ describe('Check 258 / 246 / 259: Take photo on the same receive screen', () => {
     await act(async () => input(r, P.receiveQuantity).props.onChangeText('3'));
     await press(r, P.receiveSave);
     expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
     expect(texts(r)).toContain(P.enterExpiration);
+  });
+
+  it('a second tap during the upload does not receive twice', async () => {
+    let release: (() => void) | undefined;
+    mockUpload.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ data: { path: 'ok' }, error: null });
+        }),
+    );
+    const r = await mount();
+    await liveRead('0611111111116');
+    await press(r, P.labelPhotoAddPhone);
+    await press(r, P.labelPhotoAddPhone);
+    await act(async () => input(r, P.receiveQuantity).props.onChangeText('2'));
+    const save = r.root.findAll(
+      (n) => n.props.accessibilityLabel === P.receiveSave && n.props.onPress,
+    )[0];
+    if (!save) throw new Error('no save');
+    await act(async () => {
+      save.props.onPress();
+      save.props.onPress();
+    });
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(mockRpc).not.toHaveBeenCalled();
+    await act(async () => {
+      release?.();
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'receive_stock',
+      expect.objectContaining({ p_item: 'gloves', p_quantity: 2 }),
+    );
   });
 
   it('GS1 values already on the form stay when a later photo is read', async () => {

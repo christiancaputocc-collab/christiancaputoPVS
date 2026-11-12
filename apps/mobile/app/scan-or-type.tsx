@@ -28,7 +28,7 @@ import {
   type ScanItem,
 } from '@pvs/shared';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { BarcodeViewfinder } from '../src/components/BarcodeViewfinder';
 import { LabelPhotoField, type LabelPhoto } from '../src/components/LabelPhotoField';
@@ -64,6 +64,7 @@ export default function ScanOrTypeScreen() {
   const [prefill, setPrefill] = useState<{ lot?: string; exp?: string }>({});
   const [photoFill, setPhotoFill] = useState<{ lot?: string; exp?: string }>({});
   const [receiving, setReceiving] = useState(false);
+  const receiveLock = useRef(false);
   const [creating, setCreating] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [createErrors, setCreateErrors] = useState<FieldErrors>({});
@@ -188,57 +189,74 @@ export default function ScanOrTypeScreen() {
   }
 
   async function markReceived() {
-    if (!clinic || !active) return;
-    let attachmentPath: string | null = null;
-    let attachmentType: string | null = null;
-    if (photo) {
-      let body: Blob;
-      try {
-        body = await (await fetch(photo.uri)).blob();
-      } catch {
-        setMessage(P.serverRefusal);
-        return;
-      }
-      const stored = await storeReceiptPhoto(
-        async (path, fileBody, contentType) => {
-          const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(path, fileBody, {
-            contentType,
-            upsert: false,
-          });
-          return !error;
-        },
-        clinic.id,
-        { body, contentType: photo.contentType, fileName: photo.name },
-        newReceiptObjectId(),
-      );
-      if ('error' in stored) {
-        setMessage(P.serverRefusal);
-        return;
-      }
-      attachmentPath = stored.path;
-      attachmentType = stored.contentType;
-    }
-    const built = buildReceiveStockArgs({
+    if (!clinic || !active || receiveLock.current) return;
+    const checked = buildReceiveStockArgs({
       clinicId: clinic.id,
       itemId: active.item.item_id,
       productGroup: active.item.product_group,
       values: receive,
       barcode: active.barcode,
-      attachmentPath,
-      attachmentContentType: attachmentType,
     });
-    setErrors(built.ok ? {} : built.errors);
-    if (!built.ok) return;
+    setErrors(checked.ok ? {} : checked.errors);
+    if (!checked.ok) return;
+
+    receiveLock.current = true;
     setReceiving(true);
-    const { error } = await supabase.rpc('receive_stock', built.args);
-    setReceiving(false);
-    if (error) {
-      setMessage(P.serverRefusal);
-      return;
+    try {
+      let attachmentPath: string | null = null;
+      let attachmentType: string | null = null;
+      if (photo) {
+        let body: Blob;
+        try {
+          body = await (await fetch(photo.uri)).blob();
+        } catch {
+          setMessage(P.serverRefusal);
+          return;
+        }
+        const stored = await storeReceiptPhoto(
+          async (path, fileBody, contentType) => {
+            const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(path, fileBody, {
+              contentType,
+              upsert: false,
+            });
+            return !error;
+          },
+          clinic.id,
+          { body, contentType: photo.contentType, fileName: photo.name },
+          newReceiptObjectId(),
+        );
+        if ('error' in stored) {
+          setMessage(P.serverRefusal);
+          return;
+        }
+        attachmentPath = stored.path;
+        attachmentType = stored.contentType;
+      }
+      const built = buildReceiveStockArgs({
+        clinicId: clinic.id,
+        itemId: active.item.item_id,
+        productGroup: active.item.product_group,
+        values: receive,
+        barcode: active.barcode,
+        attachmentPath,
+        attachmentContentType: attachmentType,
+      });
+      if (!built.ok) {
+        setErrors(built.errors);
+        return;
+      }
+      const { error } = await supabase.rpc('receive_stock', built.args);
+      if (error) {
+        setMessage(P.serverRefusal);
+        return;
+      }
+      setPhotoFill({});
+      setMessage(P.receiveSaved);
+      dispatch({ type: 'saved', itemId: active.item.item_id });
+    } finally {
+      receiveLock.current = false;
+      setReceiving(false);
     }
-    setPhotoFill({});
-    setMessage(P.receiveSaved);
-    dispatch({ type: 'saved', itemId: active.item.item_id });
   }
 
   async function saveCreated() {
