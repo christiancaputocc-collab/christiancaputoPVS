@@ -34,17 +34,29 @@ const FIXED_AIS: Record<string, number> = {
 
 const KNOWN_AIS = new Set([...Object.keys(FIXED_AIS), '10', '21']);
 
+/** Last calendar day of a 1-based month. Same rule as label-photo month-only dates. */
+function lastDayOfMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * AI 17 is YYMMDD. Day `00` is GS1's month-only expiry and means the last day of that month
+ * (the same reading `labelText.ts` already uses for a printed `(17)` element).
+ */
 function yyMmDdToIso(yymmdd: string): string | undefined {
   if (!/^\d{6}$/.test(yymmdd)) return undefined;
   const yy = Number(yymmdd.slice(0, 2));
   const mm = Number(yymmdd.slice(2, 4));
   const dd = Number(yymmdd.slice(4, 6));
-  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return undefined;
+  if (mm < 1 || mm > 12 || dd < 0 || dd > 31) return undefined;
   const yyyy = yy <= 49 ? 2000 + yy : 1900 + yy;
-  const iso = `${String(yyyy).padStart(4, '0')}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  const day = dd === 0 ? lastDayOfMonth(yyyy, mm) : dd;
+  const iso = `${String(yyyy).padStart(4, '0')}-${String(mm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return undefined;
-  if (d.getUTCMonth() + 1 !== mm || d.getUTCDate() !== dd) return undefined;
+  if (d.getUTCFullYear() !== yyyy || d.getUTCMonth() + 1 !== mm || d.getUTCDate() !== day) {
+    return undefined;
+  }
   return iso;
 }
 
