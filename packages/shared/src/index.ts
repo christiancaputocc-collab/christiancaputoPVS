@@ -21,5 +21,6 @@ export * from './switch';
 export * from './ndcCatalog';
 export * from './gs1';
 export * from './scan';
+export * from './scanFlow';
 export * from './labelText';
 export * from './liveScan';

@@ -2,9 +2,16 @@
 
 import {
   P,
+  RECEIPT_BUCKET,
+  buildReceiveStockArgs,
   canMarkReceived,
-  normalizeReceiveLot,
-  validateReceiveForm,
+  createOnReceiveRpcArgs,
+  decodeScanSymbol,
+  linkBarcodeRefusal,
+  newReceiptObjectId,
+  storeReceiptPhoto,
+  validateCreateOnReceive,
+  type CreateOnReceiveDraft,
   type ProductGroup,
 } from '@pvs/shared';
 import { revalidatePath } from 'next/cache';
@@ -23,6 +30,26 @@ export interface ScanActionState {
 const s = (f: FormData, k: string) => String(f.get(k) ?? '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function draftFromForm(f: FormData): CreateOnReceiveDraft {
+  const group = s(f, 'product_group') || 'not_medication';
+  return {
+    name: s(f, 'name'),
+    manufacturer: s(f, 'manufacturer'),
+    unit: s(f, 'unit') || 'each',
+    product_group: group as ProductGroup,
+    schedule: s(f, 'schedule'),
+    units_per_container: s(f, 'units_per_container'),
+    default_location: s(f, 'default_location'),
+    reorder_point: s(f, 'reorder_point') || '0',
+    warning_window_days: s(f, 'warning_window_days'),
+    barcode: s(f, 'barcode').trim(),
+    ndc: s(f, 'ndc'),
+    strength: s(f, 'strength'),
+    dosage_form: s(f, 'dosage_form'),
+    decodedNdcDigits: decodeScanSymbol(s(f, 'barcode')).ndcDigits ?? '',
+  };
+}
+
 export async function receiveStockAction(
   _prev: ScanActionState,
   f: FormData,
@@ -40,22 +67,49 @@ export async function receiveStockAction(
     lot: s(f, 'lot'),
     expires_on: s(f, 'expires_on'),
   };
-  const errors = validateReceiveForm(values, group);
-  if (Object.keys(errors).length) return { errors, stamp: Date.now() };
+  const fieldErrors = buildReceiveStockArgs({
+    clinicId: clinic.id,
+    itemId,
+    productGroup: group,
+    values,
+    barcode: s(f, 'barcode'),
+  });
+  if (!fieldErrors.ok) return { errors: fieldErrors.errors, stamp: Date.now() };
 
   const supabase = await supabaseServer();
-  const expires = values.expires_on.trim() || null;
-  const { data, error } = await supabase.rpc('receive_stock', {
-    p_clinic: clinic.id,
-    p_item: itemId,
-    p_quantity: Number(values.quantity),
-    p_location: values.location_id,
-    p_lot: normalizeReceiveLot(values.lot),
-    p_expires_on: expires,
-    p_barcode: s(f, 'barcode') || null,
-    p_attachment_path: s(f, 'attachment_path') || null,
-    p_attachment_content_type: s(f, 'attachment_content_type') || null,
+  const photo = f.get('receipt_photo');
+  let attachmentPath: string | null = null;
+  let attachmentType: string | null = null;
+  if (photo instanceof File && photo.size > 0) {
+    const stored = await storeReceiptPhoto(
+      async (path, body, contentType) => {
+        const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(path, body, {
+          contentType,
+          upsert: false,
+        });
+        return !error;
+      },
+      clinic.id,
+      { body: photo, contentType: photo.type, fileName: photo.name },
+      newReceiptObjectId(),
+    );
+    if ('error' in stored) return { banner: P.serverRefusal, stamp: Date.now() };
+    attachmentPath = stored.path;
+    attachmentType = stored.contentType;
+  }
+
+  const built = buildReceiveStockArgs({
+    clinicId: clinic.id,
+    itemId,
+    productGroup: group,
+    values,
+    barcode: s(f, 'barcode'),
+    attachmentPath,
+    attachmentContentType: attachmentType,
   });
+  if (!built.ok) return { errors: built.errors, stamp: Date.now() };
+
+  const { data, error } = await supabase.rpc('receive_stock', built.args);
   if (error) return { banner: P.serverRefusal, stamp: Date.now() };
   revalidatePath('/app/inventory');
   revalidatePath(`/app/inventory/${itemId}`);
@@ -81,11 +135,7 @@ export async function linkBarcodeAction(
     p_barcode: barcode,
   });
   if (error) {
-    const code = error.message ?? '';
-    if (code.includes('taken:barcode')) {
-      return { banner: P.serverRefusal, stamp: Date.now() };
-    }
-    return { banner: P.serverRefusal, stamp: Date.now() };
+    return { banner: linkBarcodeRefusal(error.message), stamp: Date.now() };
   }
   revalidatePath('/app/inventory');
   return { ok: true, banner: P.linkBarcodeAttached, itemId, stamp: Date.now() };
@@ -99,24 +149,13 @@ export async function createOnReceiveAction(
   if (!canMarkReceived(role)) {
     return { banner: P.serverRefusal, stamp: Date.now() };
   }
+  const draft = draftFromForm(f);
+  const errors = validateCreateOnReceive(draft, draft.decodedNdcDigits);
+  if (Object.keys(errors).length) return { errors, stamp: Date.now() };
+
   const supabase = await supabaseServer();
-  const barcodes = s(f, 'barcode').trim() ? [s(f, 'barcode').trim()] : [];
-  const { data, error } = await supabase.rpc('create_item_on_receive', {
-    p_clinic: clinic.id,
-    p_name: s(f, 'name'),
-    p_manufacturer: s(f, 'manufacturer') || null,
-    p_unit: s(f, 'unit'),
-    p_product_group: s(f, 'product_group'),
-    p_schedule: s(f, 'schedule') || null,
-    p_units_per_container: s(f, 'units_per_container') ? Number(s(f, 'units_per_container')) : null,
-    p_default_location: s(f, 'default_location'),
-    p_reorder_point: Number(s(f, 'reorder_point') || 0),
-    p_warning_window_days: s(f, 'warning_window_days') ? Number(s(f, 'warning_window_days')) : null,
-    p_barcodes: barcodes,
-    p_ndc: s(f, 'ndc') || null,
-    p_strength: s(f, 'strength') || null,
-    p_dosage_form: s(f, 'dosage_form') || null,
-  });
+  const args = createOnReceiveRpcArgs(clinic.id, draft);
+  const { data, error } = await supabase.rpc('create_item_on_receive', args);
   if (error) {
     const msg = error.message ?? '';
     if (msg.includes('controlled_substance_block')) {

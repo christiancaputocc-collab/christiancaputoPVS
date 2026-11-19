@@ -37,6 +37,7 @@ jest.mock('expo-text-extractor', () => ({
 }));
 
 const mockRpc = jest.fn(async (..._args: unknown[]) => ({ data: {}, error: null }));
+const mockUpload = jest.fn(async () => ({ data: { path: 'ok' }, error: null }));
 const rows: Record<string, unknown[]> = {
   item_rows: [
     {
@@ -77,7 +78,13 @@ jest.mock('../src/lib/supabase', () => {
     };
     return chain;
   };
-  return { supabase: { from: q, rpc: (...a: unknown[]) => mockRpc(...a) } };
+  return {
+    supabase: {
+      from: q,
+      rpc: (...a: unknown[]) => mockRpc(...a),
+      storage: { from: () => ({ upload: (...a: unknown[]) => mockUpload(...a) }) },
+    },
+  };
 });
 const mockAuth = { clinic: { id: 'c1' } };
 jest.mock('../src/lib/auth', () => ({ useAuth: () => mockAuth }));
@@ -120,8 +127,16 @@ beforeEach(() => {
   cam.last = null;
   cam.perm = { granted: true, canAskAgain: true };
   mockRpc.mockClear();
+  mockUpload.mockClear();
   mockExtract.mockClear();
+  globalThis.fetch = jest.fn(async () => ({
+    blob: async () => ({ type: 'image/jpeg' }),
+  })) as unknown as typeof fetch;
 });
+
+async function confirmDrug(r: ReactTestRenderer) {
+  await press(r, P.drugFactsConfirmContinue);
+}
 
 describe('Check 256: live viewfinder identifies without a shutter', () => {
   it('a known clinic barcode held in view opens Add to inventory', async () => {
@@ -142,6 +157,7 @@ describe('Check 257: GS1 in the live viewfinder prefills lot and expiration', ()
   it('uses the existing decoder; serial ignored', async () => {
     const r = await mount();
     await liveRead('(01)00312345678104(17)271231(10)LOT-DEMO(21)SERIAL-IGNORE');
+    await confirmDrug(r);
     expect(input(r, P.receiveLot).props.value).toBe('LOT-DEMO');
     expect(input(r, P.receiveExpiration).props.value).toBe('2027-12-31');
     expect(texts(r)).toContain(P.receiveLotPrefillHelp);
@@ -178,7 +194,8 @@ describe('Check 258 / 246 / 259: Take photo on the same receive screen', () => {
         p_item: 'gaba',
         p_lot: 'A12B345',
         p_expires_on: '2028-01-31',
-        p_attachment_path: expect.stringMatching(/^receipts\/local\/gaba\/label-\d+\.jpg$/),
+        p_barcode: '1234567810',
+        p_attachment_path: expect.stringMatching(/^c1\/receipts\/[0-9a-f-]+\.jpg$/i),
         p_attachment_content_type: 'image/jpeg',
       }),
     );
@@ -194,12 +211,47 @@ describe('Check 258 / 246 / 259: Take photo on the same receive screen', () => {
     await act(async () => input(r, P.receiveQuantity).props.onChangeText('3'));
     await press(r, P.receiveSave);
     expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockUpload).not.toHaveBeenCalled();
     expect(texts(r)).toContain(P.enterExpiration);
+  });
+
+  it('a second tap during the upload does not receive twice', async () => {
+    let release: (() => void) | undefined;
+    mockUpload.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ data: { path: 'ok' }, error: null });
+        }),
+    );
+    const r = await mount();
+    await liveRead('0611111111116');
+    await press(r, P.labelPhotoAddPhone);
+    await press(r, P.labelPhotoAddPhone);
+    await act(async () => input(r, P.receiveQuantity).props.onChangeText('2'));
+    const save = r.root.findAll(
+      (n) => n.props.accessibilityLabel === P.receiveSave && n.props.onPress,
+    )[0];
+    if (!save) throw new Error('no save');
+    await act(async () => {
+      save.props.onPress();
+      save.props.onPress();
+    });
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+    expect(mockRpc).not.toHaveBeenCalled();
+    await act(async () => {
+      release?.();
+    });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'receive_stock',
+      expect.objectContaining({ p_item: 'gloves', p_quantity: 2 }),
+    );
   });
 
   it('GS1 values already on the form stay when a later photo is read', async () => {
     const r = await mount();
     await liveRead('(01)00312345678104(17)271231(10)LOT-DEMO(21)SERIAL-IGNORE');
+    await confirmDrug(r);
     await press(r, P.labelPhotoAddPhone);
     await press(r, P.labelPhotoAddPhone);
     expect(input(r, P.receiveLot).props.value).toBe('LOT-DEMO');
@@ -295,6 +347,7 @@ describe('Check 262: Filled from the photo help', () => {
   it('GS1-prefilled fields never show it (barcode help stays, never both)', async () => {
     const r = await mount();
     await liveRead('(01)00312345678104(17)271231(10)LOT-DEMO(21)SERIAL-IGNORE');
+    await confirmDrug(r);
     await photo(r);
     expect(mockExtract).toHaveBeenCalled();
     expect(helpOf(r, P.receiveLot)).toBe(P.receiveLotPrefillHelp);
@@ -321,5 +374,65 @@ describe('Check 262: Filled from the photo help', () => {
     await act(async () => input(r, P.receiveLot).props.onChangeText('A12B345'));
     expect(helpOf(r, P.receiveLot)).toBeUndefined();
     expect(texts(r)).not.toContain(P.labelPhotoFilledHelp);
+  });
+});
+
+describe('Bugbot: create, link, and receive keep the scanned drug identity', () => {
+  it('a decoded drug NDC opens a drug draft and does not save Supplies with a null NDC', async () => {
+    const r = await mount();
+    await typeBarcode(r, '00312345678029');
+    expect(texts(r)).toContain(P.unknownBarcodeTitle);
+    await press(r, P.createItemAndReceive);
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(texts(r)).toContain('Drug');
+    expect(texts(r)).not.toContain('Supplies');
+    expect(input(r, P.ndc).props.value).toBe('12345-678-02');
+    expect(input(r, P.strength).props.value).toBe('75 mg');
+    await press(r, P.createItemAndReceive);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'create_item_on_receive',
+      expect.objectContaining({
+        p_product_group: 'non_controlled_drug',
+        p_ndc: '12345-678-02',
+        p_strength: '75 mg',
+        p_dosage_form: 'chewable tablet',
+        p_barcodes: ['00312345678029'],
+      }),
+    );
+  });
+
+  it('link calls link_item_barcode and receive sends that barcode', async () => {
+    const r = await mount();
+    await typeBarcode(r, '0987654321098');
+    await press(r, P.linkBarcodeToExisting);
+    await act(async () => input(r, P.scanOrTypePlaceholder).props.onChangeText('gloves'));
+    await press(r, 'Exam gloves M');
+    expect(mockRpc).toHaveBeenCalledWith(
+      'link_item_barcode',
+      expect.objectContaining({ p_item: 'gloves', p_barcode: '0987654321098' }),
+    );
+    await act(async () => input(r, P.receiveQuantity).props.onChangeText('2'));
+    await press(r, P.receiveSave);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'receive_stock',
+      expect.objectContaining({
+        p_item: 'gloves',
+        p_barcode: '0987654321098',
+        p_quantity: 2,
+        p_attachment_path: null,
+      }),
+    );
+  });
+
+  it('a taken barcode stays on the link step', async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: 'pvs:taken:barcode' } });
+    const r = await mount();
+    await typeBarcode(r, '0987654321098');
+    await press(r, P.linkBarcodeToExisting);
+    await act(async () => input(r, P.scanOrTypePlaceholder).props.onChangeText('gloves'));
+    await press(r, 'Exam gloves M');
+    expect(texts(r)).toContain(P.barcodeTaken('another item', null));
+    expect(texts(r)).not.toContain(P.addToInventory);
+    expect(mockRpc).not.toHaveBeenCalledWith('receive_stock', expect.anything());
   });
 });

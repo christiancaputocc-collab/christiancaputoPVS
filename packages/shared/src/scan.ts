@@ -117,6 +117,8 @@ export const EMPTY_RECEIVE_FORM: ReceiveFormValues = {
 /**
  * Client-side receive checks (Check 237 / 251). Lot is optional; expiration required for drugs.
  * Empty lot is stored as `-` by the RPC (unmarked lot).
+ * Quantity is a whole number: `stock_movements.change` is an integer, and a fractional value
+ * would otherwise be assignment-cast (1.5 stored as 2).
  */
 export function validateReceiveForm(
   v: ReceiveFormValues,
@@ -125,7 +127,7 @@ export function validateReceiveForm(
   const errors: FieldErrors = {};
   const qty = v.quantity.trim();
   if (!qty) errors.quantity = P.enterQuantity;
-  else if (!/^\d+(\.\d{1,3})?$/.test(qty) || Number(qty) <= 0) errors.quantity = P.enterQuantity;
+  else if (!/^\d+$/.test(qty) || Number(qty) <= 0) errors.quantity = P.enterQuantity;
   if (!v.location_id.trim()) errors.location_id = P.enterLocation;
   const exp = v.expires_on.trim();
   if (isDrugGroup(productGroup) && !exp) errors.expires_on = P.enterExpiration;

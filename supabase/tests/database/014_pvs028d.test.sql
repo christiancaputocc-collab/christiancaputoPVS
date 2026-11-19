@@ -140,20 +140,35 @@ select lives_ok(
   'receive_stock accepts drug receive with expiration'
 );
 
--- Attachment-only path
+-- Attachment path must be the clinic uuid prefix. When Storage exists, the object must be there.
+reset role;
+do $photo$
+begin
+  if to_regclass('storage.objects') is not null then
+    insert into storage.objects (bucket_id, name)
+    values (
+      'receipt-attachments',
+      'a0000000-0000-4000-8000-00000000000a/receipts/11111111-1111-4111-8111-111111111111.jpg'
+    );
+  end if;
+end;
+$photo$;
+select pg_temp.act_as('staff@clinic-a.pvs.test');
+
 select lives_ok(
   format(
     $q$select public.receive_stock(%L, %L, 1, %L, 'PHOTO-LOT', '2028-06-01', null,
-      'clinic-a/receipts/demo.jpg', 'image/jpeg')$q$,
+      'a0000000-0000-4000-8000-00000000000a/receipts/11111111-1111-4111-8111-111111111111.jpg',
+      'image/jpeg')$q$,
     pg_temp.clinic(), (select id from drug_item), pg_temp.loc('Test Loc A Pharmacy')
   ),
-  'receive_stock stores an optional label photo path'
+  'receive_stock stores a clinic-prefixed label photo path'
 );
 
 reset role;
 select is(
   (select count(*)::integer from public.stock_receipt_attachments
-    where storage_path = 'clinic-a/receipts/demo.jpg'),
+    where storage_path = 'a0000000-0000-4000-8000-00000000000a/receipts/11111111-1111-4111-8111-111111111111.jpg'),
   1,
   'stock_receipt_attachments row created for label photo'
 );

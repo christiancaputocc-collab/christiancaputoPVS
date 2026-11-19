@@ -3,15 +3,33 @@
 import {
   P,
   SAMPLE_BARCODES,
-  decodeScanSymbol,
+  SCHEDULES,
+  INITIAL_SCAN_FLOW,
+  createOnReceiveGroups,
+  formatNdc,
   identifyFromScan,
+  isControlledGroup,
   isDrugGroup,
   itemLabel,
+  ndcDigits,
+  ndcState,
+  scanFlowReducer,
+  scanItemFromCreate,
   searchByDisplayName,
+  shouldAdvanceAfterLink,
+  validateCreateOnReceive,
   type ScanItem,
 } from '@pvs/shared';
 import Link from 'next/link';
-import { useActionState, useMemo, useState, useTransition } from 'react';
+import {
+  useActionState,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import {
   createOnReceiveAction,
   linkBarcodeAction,
@@ -19,7 +37,8 @@ import {
   type ScanActionState,
 } from '@/app/app/(shell)/inventory/scanActions';
 import { CancelButton, Dialog } from './Dialog';
-import { Field, SelectField, TextField } from './forms';
+import { Field, TextField } from './forms';
+import { NdcFormatPicker } from './NdcFormatPicker';
 import { Banner } from './ui';
 
 export interface ScanLocation {
@@ -34,27 +53,6 @@ export interface ScanOrTypeProps {
   onItemPicked?: (itemId: string) => void;
   compact?: boolean;
 }
-
-type Step =
-  | { kind: 'search' }
-  | { kind: 'identified'; item: ScanItem; decodeLot?: string; decodeExp?: string; barcode?: string }
-  | { kind: 'unknown'; barcode: string; decodeLot?: string; decodeExp?: string; ndcDigits?: string }
-  | { kind: 'link'; barcode: string; decodeLot?: string; decodeExp?: string }
-  | { kind: 'create'; barcode: string; decodeLot?: string; decodeExp?: string; ndcDigits?: string }
-  | {
-      kind: 'confirm-facts';
-      item: ScanItem;
-      decodeLot?: string;
-      decodeExp?: string;
-      barcode?: string;
-    }
-  | {
-      kind: 'receive';
-      item: ScanItem;
-      decodeLot?: string;
-      decodeExp?: string;
-      barcode?: string;
-    };
 
 function labelOf(i: ScanItem) {
   return itemLabel({
@@ -74,9 +72,15 @@ export function ScanOrType({
 }: ScanOrTypeProps) {
   const [nameQuery, setNameQuery] = useState('');
   const [scanValue, setScanValue] = useState('');
-  const [step, setStep] = useState<Step>({ kind: 'search' });
+  const [step, dispatch] = useReducer(scanFlowReducer, INITIAL_SCAN_FLOW);
   const [samplesOpen, setSamplesOpen] = useState(false);
   const [photoName, setPhotoName] = useState<string | null>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
+  const [createBanner, setCreateBanner] = useState<string | null>(null);
+  const [linkOpenedAt, setLinkOpenedAt] = useState(0);
+  const linkSeen = useRef<number | undefined>(undefined);
+  const receiveSeen = useRef<number | undefined>(undefined);
   const [receiveState, receiveAction, receivePending] = useActionState(
     receiveStockAction,
     {} as ScanActionState,
@@ -85,81 +89,61 @@ export function ScanOrType({
     linkBarcodeAction,
     {} as ScanActionState,
   );
-  const [createState, createAction, createPending] = useActionState(
-    createOnReceiveAction,
-    {} as ScanActionState,
-  );
-  const [, startTransition] = useTransition();
+  const [createPending, startCreate] = useTransition();
   const nameMatches = useMemo(
     () => (nameQuery.trim() ? searchByDisplayName(items, nameQuery) : []),
     [items, nameQuery],
   );
 
+  useEffect(() => {
+    if (!linkState.stamp || linkState.stamp === linkSeen.current) return;
+    linkSeen.current = linkState.stamp;
+    if (!shouldAdvanceAfterLink(Boolean(linkState.ok)) || !linkState.itemId) return;
+    if (step.kind !== 'link') return;
+    const item = items.find((i) => i.item_id === linkState.itemId);
+    if (!item) return;
+    dispatch({ type: 'linked', item });
+  }, [linkState, step, items]);
+
+  useEffect(() => {
+    if (!receiveState.stamp || receiveState.stamp === receiveSeen.current) return;
+    receiveSeen.current = receiveState.stamp;
+    if (!receiveState.ok || !receiveState.itemId) return;
+    dispatch({ type: 'saved', itemId: receiveState.itemId });
+  }, [receiveState]);
+
   function resetToSearch() {
-    setStep({ kind: 'search' });
+    dispatch({ type: 'reset' });
     setPhotoName(null);
     setScanValue('');
     setNameQuery('');
-  }
-
-  function openIdentified(
-    item: ScanItem,
-    opts: { decodeLot?: string; decodeExp?: string; barcode?: string; confirmFacts?: boolean },
-  ) {
-    if (mode === 'item-form' && onItemPicked) {
-      onItemPicked(item.item_id);
-      return;
-    }
-    if (opts.confirmFacts && isDrugGroup(item.product_group)) {
-      setStep({
-        kind: 'confirm-facts',
-        item,
-        decodeLot: opts.decodeLot,
-        decodeExp: opts.decodeExp,
-        barcode: opts.barcode,
-      });
-      return;
-    }
-    setStep({
-      kind: 'identified',
-      item,
-      decodeLot: opts.decodeLot,
-      decodeExp: opts.decodeExp,
-      barcode: opts.barcode,
-    });
+    setCreateErrors({});
+    setCreateBanner(null);
   }
 
   function commitScan(raw: string) {
     const code = raw.trim();
     if (!code) return;
-    const result = identifyFromScan(code, items);
-    const decode = decodeScanSymbol(code);
-    if (result.kind === 'exact') {
-      openIdentified(result.item, {
-        decodeLot: decode.lot,
-        decodeExp: decode.expiresOn,
-        barcode: code,
-        confirmFacts: Boolean(decode.ndcDigits || decode.lot || decode.expiresOn),
-      });
+    if (mode === 'item-form' && onItemPicked) {
+      const result = identifyFromScan(code, items);
+      if (result.kind === 'exact') {
+        onItemPicked(result.item.item_id);
+        return;
+      }
+    }
+    setPhotoName(null);
+    dispatch({ type: 'commit-scan', raw: code, items });
+  }
+
+  function pickNamed(item: ScanItem) {
+    if (mode === 'item-form' && onItemPicked) {
+      onItemPicked(item.item_id);
       return;
     }
-    if (result.kind === 'unknown') {
-      setStep({
-        kind: 'unknown',
-        barcode: result.barcode,
-        decodeLot: decode.lot,
-        decodeExp: decode.expiresOn,
-        ndcDigits: decode.ndcDigits,
-      });
-    }
+    dispatch({ type: 'pick-item', item });
   }
 
-  function startReceive(item: ScanItem, decodeLot?: string, decodeExp?: string, barcode?: string) {
-    setPhotoName(null);
-    setStep({ kind: 'receive', item, decodeLot, decodeExp, barcode });
-  }
-
-  if (receiveState.ok) {
+  if (step.kind === 'saved') {
     return (
       <section className="card" aria-label={P.scanOrTypeTitle}>
         <Banner kind="success" title={P.receiveSaved} />
@@ -167,15 +151,21 @@ export function ScanOrType({
           <button type="button" className="btn btn-primary" onClick={resetToSearch}>
             {P.scanOrTypeTitle}
           </button>
-          {receiveState.itemId ? (
-            <Link href={`/app/inventory/${receiveState.itemId}`} className="btn btn-secondary">
-              {P.viewDetails}
-            </Link>
-          ) : null}
+          <Link href={`/app/inventory/${step.itemId}`} className="btn btn-secondary">
+            {P.viewDetails}
+          </Link>
         </div>
       </section>
     );
   }
+
+  const linkError =
+    step.kind === 'link' &&
+    linkState.banner &&
+    !linkState.ok &&
+    (linkState.stamp ?? 0) >= linkOpenedAt
+      ? linkState.banner
+      : null;
 
   return (
     <section className={`card scan-or-type${compact ? ' scan-or-type--compact' : ''}`}>
@@ -241,7 +231,7 @@ export function ScanOrType({
                     role="option"
                     aria-selected={false}
                     className="scan-pick-row"
-                    onClick={() => openIdentified(m, {})}
+                    onClick={() => pickNamed(m)}
                   >
                     <span className="scan-pick-label">{labelOf(m)}</span>
                     <span className="muted">
@@ -265,7 +255,7 @@ export function ScanOrType({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => startReceive(step.item, step.decodeLot, step.decodeExp, step.barcode)}
+              onClick={() => dispatch({ type: 'add-to-inventory' })}
             >
               {P.addToInventory}
             </button>
@@ -298,15 +288,7 @@ export function ScanOrType({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() =>
-                setStep({
-                  kind: 'identified',
-                  item: step.item,
-                  decodeLot: step.decodeLot,
-                  decodeExp: step.decodeExp,
-                  barcode: step.barcode,
-                })
-              }
+              onClick={() => dispatch({ type: 'confirm-continue' })}
             >
               {P.drugFactsConfirmContinue}
             </button>
@@ -325,29 +307,25 @@ export function ScanOrType({
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() =>
-                setStep({
-                  kind: 'create',
-                  barcode: step.barcode,
-                  decodeLot: step.decodeLot,
-                  decodeExp: step.decodeExp,
-                  ndcDigits: step.ndcDigits,
-                })
-              }
+              onClick={() => {
+                setCreateErrors({});
+                setCreateBanner(null);
+                dispatch({
+                  type: 'begin-create',
+                  defaultLocationId: locations[0]?.id,
+                });
+              }}
             >
               {P.createItemAndReceive}
             </button>
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() =>
-                setStep({
-                  kind: 'link',
-                  barcode: step.barcode,
-                  decodeLot: step.decodeLot,
-                  decodeExp: step.decodeExp,
-                })
-              }
+              onClick={() => {
+                setLinkOpenedAt(Date.now());
+                setNameQuery('');
+                dispatch({ type: 'begin-link' });
+              }}
             >
               {P.linkBarcodeToExisting}
             </button>
@@ -377,24 +355,13 @@ export function ScanOrType({
               <form key={m.item_id} action={linkAction}>
                 <input type="hidden" name="item_id" value={m.item_id} />
                 <input type="hidden" name="barcode" value={step.barcode} />
-                <button
-                  type="submit"
-                  className="scan-pick-row"
-                  disabled={linkPending}
-                  onClick={() => {
-                    startTransition(() => {
-                      startReceive(m, step.decodeLot, step.decodeExp, step.barcode);
-                    });
-                  }}
-                >
+                <button type="submit" className="scan-pick-row" disabled={linkPending}>
                   <span className="scan-pick-label">{labelOf(m)}</span>
                 </button>
               </form>
             ))}
           </div>
-          {linkState.banner && !linkState.ok ? (
-            <Banner kind="error" title={linkState.banner} />
-          ) : null}
+          {linkError ? <Banner kind="error" title={linkError} /> : null}
           <button type="button" className="btn btn-secondary" onClick={resetToSearch}>
             {P.cancel}
           </button>
@@ -403,32 +370,38 @@ export function ScanOrType({
 
       {step.kind === 'create' ? (
         <form
-          action={(fd) => {
-            const barcode = step.barcode;
-            const decodeLot = step.decodeLot;
-            const decodeExp = step.decodeExp;
-            startTransition(async () => {
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (step.kind !== 'create') return;
+            const draft = step.draft;
+            const errors = validateCreateOnReceive(draft, step.decode.ndcDigits);
+            if (Object.keys(errors).length) {
+              setCreateErrors(errors);
+              setCreateBanner(null);
+              return;
+            }
+            const fd = new FormData();
+            fd.set('name', draft.name);
+            fd.set('manufacturer', draft.manufacturer);
+            fd.set('unit', draft.unit);
+            fd.set('product_group', draft.product_group);
+            fd.set('schedule', draft.schedule);
+            fd.set('units_per_container', draft.units_per_container);
+            fd.set('default_location', draft.default_location);
+            fd.set('reorder_point', draft.reorder_point);
+            fd.set('barcode', draft.barcode);
+            fd.set('ndc', draft.ndc);
+            fd.set('strength', draft.strength);
+            fd.set('dosage_form', draft.dosage_form);
+            startCreate(async () => {
               const next = await createOnReceiveAction({}, fd);
               if (next.ok && next.itemId) {
-                startReceive(
-                  {
-                    item_id: next.itemId,
-                    item_name: String(fd.get('name') ?? 'Created item'),
-                    manufacturer: String(fd.get('manufacturer') || '') || null,
-                    product_group: (String(fd.get('product_group') || 'not_medication') ||
-                      'not_medication') as ScanItem['product_group'],
-                    strength: null,
-                    dosage_form: null,
-                    ndc: null,
-                    barcodes: [barcode],
-                    default_location_id: String(fd.get('default_location') || '') || null,
-                  },
-                  decodeLot,
-                  decodeExp,
-                  barcode,
-                );
-              } else if (next.banner) {
-                createAction(fd);
+                dispatch({ type: 'created', item: scanItemFromCreate(next.itemId, draft) });
+                setCreateErrors({});
+                setCreateBanner(null);
+              } else {
+                setCreateErrors(next.errors ?? {});
+                setCreateBanner(next.banner ?? null);
               }
             });
           }}
@@ -436,30 +409,189 @@ export function ScanOrType({
           <Banner kind="info" title={P.createItemAndReceive}>
             {step.barcode}
           </Banner>
-          <input type="hidden" name="barcode" value={step.barcode} />
-          <TextField name="name" label="Name" />
-          <TextField name="manufacturer" label="Manufacturer" />
-          <SelectField
-            name="product_group"
-            label="Product group"
-            defaultValue="not_medication"
-            options={[
-              { value: 'not_medication', label: 'Supplies' },
-              { value: 'perishables', label: 'Perishables' },
-              { value: 'non_controlled_drug', label: 'Drug' },
-            ]}
-          />
-          <input type="hidden" name="unit" value="each" />
-          <SelectField
+          <Field name="name" label="Name" error={createErrors.name}>
+            {({ id, describedBy }) => (
+              <input
+                id={id}
+                className="input"
+                value={step.draft.name}
+                aria-describedby={describedBy}
+                onChange={(e) =>
+                  dispatch({ type: 'update-draft', patch: { name: e.target.value } })
+                }
+              />
+            )}
+          </Field>
+          <Field name="manufacturer" label="Manufacturer" error={createErrors.manufacturer}>
+            {({ id, describedBy }) => (
+              <input
+                id={id}
+                className="input"
+                value={step.draft.manufacturer}
+                aria-describedby={describedBy}
+                onChange={(e) =>
+                  dispatch({ type: 'update-draft', patch: { manufacturer: e.target.value } })
+                }
+              />
+            )}
+          </Field>
+          <Field name="product_group" label="Product group" error={createErrors.product_group}>
+            {({ id, describedBy }) => (
+              <select
+                id={id}
+                className="select"
+                value={step.draft.product_group}
+                aria-describedby={describedBy}
+                onChange={(e) =>
+                  dispatch({
+                    type: 'update-draft',
+                    patch: { product_group: e.target.value as ScanItem['product_group'] },
+                  })
+                }
+              >
+                {createOnReceiveGroups(step.decode.ndcDigits).map((g) => (
+                  <option key={g} value={g}>
+                    {P.productGroups[g]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {isDrugGroup(step.draft.product_group) ? (
+            <>
+              <Field name="ndc" label={P.ndc} help={P.ndcHelp} error={createErrors.ndc}>
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={step.draft.ndc}
+                    aria-describedby={describedBy}
+                    onChange={(e) =>
+                      dispatch({ type: 'update-draft', patch: { ndc: e.target.value } })
+                    }
+                  />
+                )}
+              </Field>
+              {ndcState(step.draft.ndc) === 'needs_format' ? (
+                <NdcFormatPicker
+                  digits={ndcDigits(step.draft.ndc)}
+                  chosen={null}
+                  error={createErrors.ndc_format}
+                  onChoose={(pattern) =>
+                    dispatch({
+                      type: 'update-draft',
+                      patch: { ndc: formatNdc(ndcDigits(step.draft.ndc), pattern) },
+                    })
+                  }
+                />
+              ) : null}
+              <Field
+                name="strength"
+                label={P.strength}
+                help={P.strengthHelp}
+                error={createErrors.strength}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={step.draft.strength}
+                    aria-describedby={describedBy}
+                    onChange={(e) =>
+                      dispatch({ type: 'update-draft', patch: { strength: e.target.value } })
+                    }
+                  />
+                )}
+              </Field>
+              <Field
+                name="dosage_form"
+                label={P.dosageForm}
+                help={P.dosageFormHelp}
+                error={createErrors.dosage_form}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    value={step.draft.dosage_form}
+                    aria-describedby={describedBy}
+                    onChange={(e) =>
+                      dispatch({ type: 'update-draft', patch: { dosage_form: e.target.value } })
+                    }
+                  />
+                )}
+              </Field>
+            </>
+          ) : null}
+          {isControlledGroup(step.draft.product_group) ? (
+            <>
+              <Field name="schedule" label={P.scheduleField} error={createErrors.schedule}>
+                {({ id, describedBy }) => (
+                  <select
+                    id={id}
+                    className="select"
+                    value={step.draft.schedule}
+                    aria-describedby={describedBy}
+                    onChange={(e) =>
+                      dispatch({ type: 'update-draft', patch: { schedule: e.target.value } })
+                    }
+                  >
+                    <option value="">{P.chooseSchedule}</option>
+                    {SCHEDULES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field
+                name="units_per_container"
+                label={P.unitsPerContainer}
+                error={createErrors.units_per_container}
+              >
+                {({ id, describedBy }) => (
+                  <input
+                    id={id}
+                    className="input"
+                    inputMode="numeric"
+                    value={step.draft.units_per_container}
+                    aria-describedby={describedBy}
+                    onChange={(e) =>
+                      dispatch({
+                        type: 'update-draft',
+                        patch: { units_per_container: e.target.value },
+                      })
+                    }
+                  />
+                )}
+              </Field>
+            </>
+          ) : null}
+          <Field
             name="default_location"
             label={P.receiveLocation}
-            defaultValue={locations[0]?.id}
-            options={locations.map((l) => ({ value: l.id, label: l.name }))}
-          />
-          <input type="hidden" name="reorder_point" value="0" />
-          {createState.banner && !createState.ok ? (
-            <Banner kind="error" title={createState.banner} />
-          ) : null}
+            error={createErrors.default_location}
+          >
+            {({ id, describedBy }) => (
+              <select
+                id={id}
+                className="select"
+                value={step.draft.default_location}
+                aria-describedby={describedBy}
+                onChange={(e) =>
+                  dispatch({ type: 'update-draft', patch: { default_location: e.target.value } })
+                }
+              >
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {createBanner ? <Banner kind="error" title={createBanner} /> : null}
           <div className="row-actions">
             <button type="submit" className="btn btn-primary" disabled={createPending}>
               {P.createItemAndReceive}
@@ -484,64 +616,70 @@ export function ScanOrType({
             name="quantity"
             label={P.receiveQuantity}
             error={receiveState.errors?.quantity}
+            extra={{ inputMode: 'numeric' }}
           />
-          <SelectField
+          <Field
             name="location_id"
             label={P.receiveLocation}
-            defaultValue={step.item.default_location_id ?? locations[0]?.id}
-            options={locations.map((l) => ({ value: l.id, label: l.name }))}
             error={receiveState.errors?.location_id}
-          />
+          >
+            {({ id, describedBy }) => (
+              <select
+                id={id}
+                name="location_id"
+                className="select"
+                defaultValue={step.item.default_location_id ?? locations[0]?.id}
+                aria-describedby={describedBy}
+              >
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           <TextField
             name="lot"
             label={P.receiveLot}
-            defaultValue={step.decodeLot ?? ''}
-            help={step.decodeLot ? P.receiveLotPrefillHelp : undefined}
+            defaultValue={step.decode.lot ?? ''}
+            help={step.decode.lot ? P.receiveLotPrefillHelp : undefined}
           />
           <TextField
             name="expires_on"
             label={P.receiveExpiration}
             type="date"
-            defaultValue={step.decodeExp ?? ''}
-            help={step.decodeExp ? P.receiveExpirationPrefillHelp : undefined}
+            defaultValue={step.decode.expiresOn ?? ''}
+            help={step.decode.expiresOn ? P.receiveExpirationPrefillHelp : undefined}
             error={receiveState.errors?.expires_on}
           />
-          {/* Desktop: optional upload saved with the receipt only. No OCR here (addendum §3);
-              lot and expiration stay typed unless the scanned barcode itself filled them. */}
+          {/* Desktop: the file is uploaded to Storage on save. No OCR (addendum §3). */}
           <div className="field">
             <span className="field-label">{P.labelPhoto}</span>
             <p className="help">{P.labelPhotoHelpDesktop}</p>
+            <label className="btn btn-secondary">
+              {photoName ?? P.labelPhotoAddDesktop}
+              <input
+                ref={photoRef}
+                type="file"
+                name="receipt_photo"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                onChange={(e) => setPhotoName(e.target.files?.[0]?.name ?? null)}
+              />
+            </label>
             {photoName ? (
-              <div className="row-actions">
-                <span>{photoName}</span>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setPhotoName(null)}
-                >
-                  {P.labelPhotoRemove}
-                </button>
-                <input
-                  type="hidden"
-                  name="attachment_path"
-                  value={`receipts/local/${step.item.item_id}/${photoName}`}
-                />
-                <input type="hidden" name="attachment_content_type" value="image/jpeg" />
-              </div>
-            ) : (
-              <label className="btn btn-secondary">
-                {P.labelPhotoAddDesktop}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) setPhotoName(file.name);
-                  }}
-                />
-              </label>
-            )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setPhotoName(null);
+                  if (photoRef.current) photoRef.current.value = '';
+                }}
+              >
+                {P.labelPhotoRemove}
+              </button>
+            ) : null}
           </div>
           {receiveState.banner && !receiveState.ok ? (
             <Banner kind="error" title={receiveState.banner} />
