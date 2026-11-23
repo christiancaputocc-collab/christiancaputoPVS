@@ -45,3 +45,30 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  db:
+    name: db (pgTAP, local Supabase with Storage)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.119.0
+
+      # Local stack only: no secrets, no project link. Storage and the database stay on;
+      # pgTAP 015 fails if the storage schema, receipt bucket or its policies are missing.
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,realtime,supavisor,postgres-meta
+
+      - name: Reset local database
+        run: supabase db reset
+
+      - name: pgTAP
+        run: supabase test db
+
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup

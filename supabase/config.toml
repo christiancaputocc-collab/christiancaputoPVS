@@ -116,8 +116,9 @@ port = 54324
 # sender_name = "Admin"
 
 [storage]
-# PVS-011: not used in the foundation slice.
-enabled = false
+# PVS-028d: receipt photos use the receipt-attachments bucket and its storage.objects
+# policies, so Storage must run locally and in CI (pgTAP 015 fails without it).
+enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
 file_size_limit = "50MiB"
 
