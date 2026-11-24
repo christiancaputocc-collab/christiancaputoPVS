@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(17);
 
 -- PVS-028d bugbot: whole-number quantity, earliest expiration, clinic-prefixed receipt paths.
 -- The controlled-substance gate is still covered by 014 and is not reopened here.
@@ -47,6 +47,39 @@ grant execute on function
   pg_temp.loc(text),
   pg_temp.item_by_barcode(text)
 to authenticated, postgres;
+
+-- Storage must be present: no conditional skip. Without it the receipt bucket, its policies and
+-- receive_stock's uploaded-object check would all be skipped silently.
+select ok(
+  to_regclass('storage.objects') is not null and to_regclass('storage.buckets') is not null,
+  'storage schema is present (storage.objects and storage.buckets)'
+);
+select ok(
+  exists (
+    select 1 from storage.buckets
+    where id = 'receipt-attachments' and public = false
+      and allowed_mime_types @> array['image/jpeg', 'image/png', 'image/webp']
+  ),
+  'receipt-attachments bucket exists, is private, and allows jpeg/png/webp'
+);
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'receipt_attachments_insert' and cmd = 'INSERT'
+      and roles = array['authenticated']::name[]
+  ),
+  'storage.objects has the receipt_attachments_insert policy for authenticated'
+);
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects'
+      and policyname = 'receipt_attachments_select' and cmd = 'SELECT'
+      and roles = array['authenticated']::name[]
+  ),
+  'storage.objects has the receipt_attachments_select policy for authenticated'
+);
 
 select pg_temp.act_as('staff@clinic-a.pvs.test');
 
@@ -149,6 +182,40 @@ select is(
   )))[1],
   'pvs:invalid:attachment_type',
   'receive_stock rejects a content type that does not match the file extension'
+);
+
+-- A well-formed path in the caller's clinic that was never uploaded: 4xx-class SQLSTATE
+-- (22023, which PostgREST returns as HTTP 400, not 500) and nothing written.
+select is(
+  (select array[e[1], e[3]] from (select pg_temp.err(format(
+    $q$select public.receive_stock(%L, %L, 2, %L, 'NEVER-UPLOADED', null, null,
+      'a0000000-0000-4000-8000-00000000000a/receipts/33333333-3333-4333-8333-333333333333.jpg',
+      'image/jpeg')$q$,
+    pg_temp.clinic(), pg_temp.item_by_barcode('0633333333333'), pg_temp.loc('Test Loc A Pharmacy')
+  )) as e) r),
+  array['pvs:not_found:attachment', '22023'],
+  'receive_stock rejects a never-uploaded receipt with pvs:not_found:attachment (22023)'
+);
+
+reset role;
+select is(
+  (select count(*)::int from public.stock_movements m
+    join public.stock_lots l on l.id = m.stock_lot_id
+    where l.clinic_id = pg_temp.clinic() and l.lot_number = 'NEVER-UPLOADED'),
+  0,
+  'a never-uploaded receipt writes no stock_movements row'
+);
+select is(
+  (select count(*)::int from public.stock_lots
+    where clinic_id = pg_temp.clinic() and lot_number = 'NEVER-UPLOADED'),
+  0,
+  'a never-uploaded receipt writes no stock_lots row'
+);
+select is(
+  (select count(*)::int from public.stock_receipt_attachments
+    where storage_path = 'a0000000-0000-4000-8000-00000000000a/receipts/33333333-3333-4333-8333-333333333333.jpg'),
+  0,
+  'a never-uploaded receipt writes no stock_receipt_attachments row'
 );
 
 select finish();
