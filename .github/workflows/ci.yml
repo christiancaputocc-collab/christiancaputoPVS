@@ -44,7 +44,7 @@ jobs:
         run: pnpm test
 
       - name: Build
-        run: pnpm build
+        run: pnpm turbo run build
 
   db:
     name: db (pgTAP, local Supabase with Storage)
