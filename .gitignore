@@ -36,6 +36,11 @@ supabase/.branches/
 supabase/.env
 supabase/.env.*
 
+# Local test data stays tracked for CI (supabase db reset loads seed.sql).
+# The Apps publisher does not pack gitignored paths.
+supabase/seed.sql
+supabase/seeds/
+
 # Logs
 npm-debug.log*
 pnpm-debug.log*
