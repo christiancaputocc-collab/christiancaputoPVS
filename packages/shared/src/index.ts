@@ -24,3 +24,4 @@ export * from './scan';
 export * from './scanFlow';
 export * from './labelText';
 export * from './liveScan';
+export * from './supportReports';
