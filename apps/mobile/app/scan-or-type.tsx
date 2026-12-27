@@ -13,6 +13,7 @@ import {
   isDrugGroup,
   itemLabel,
   linkBarcodeRefusal,
+  notFoundMessage,
   newReceiptObjectId,
   ndcDigits,
   ndcState,
@@ -247,7 +248,7 @@ export default function ScanOrTypeScreen() {
       }
       const { error } = await supabase.rpc('receive_stock', built.args);
       if (error) {
-        setMessage(P.serverRefusal);
+        setMessage(notFoundMessage(error.message) ?? P.serverRefusal);
         return;
       }
       setPhotoFill({});

@@ -102,3 +102,21 @@ export function signedOutOthers(
 ): boolean {
   return !error && data === SIGNED_OUT_OTHERS;
 }
+
+/**
+ * PVS-032 (Session 4 Q2): the plain message for a missing or removed item or location.
+ * receive_stock and link_item_barcode raise pvs:not_found:item / pvs:not_found:location (SQLSTATE
+ * 22023, HTTP 400). The item and location admin actions raise the older pvs:not_found (42501,
+ * HTTP 403); pass `kind` so that code maps to the right message. Anything else returns null, and
+ * the caller keeps its existing refusal copy.
+ */
+export function notFoundMessage(
+  message: string | null | undefined,
+  kind?: 'item' | 'location',
+): string | null {
+  const code = pvsCode(message);
+  if (code === 'not_found:item') return P.itemNotFound;
+  if (code === 'not_found:location') return P.locationNotFound;
+  if (code === 'not_found' && kind) return kind === 'item' ? P.itemNotFound : P.locationNotFound;
+  return null;
+}
