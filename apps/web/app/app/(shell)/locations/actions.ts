@@ -1,6 +1,13 @@
 'use server';
 
-import { fieldProblemFor, isAdminRole, P, pvsCode, type LocationDeleteCheck } from '@pvs/shared';
+import {
+  fieldProblemFor,
+  isAdminRole,
+  notFoundMessage,
+  P,
+  pvsCode,
+  type LocationDeleteCheck,
+} from '@pvs/shared';
 import { revalidatePath } from 'next/cache';
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
@@ -13,7 +20,10 @@ export interface LocationActionState extends ActionState {
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? '');
 
-const failed = (): LocationActionState => ({ banner: P.serverRefusal, stamp: Date.now() });
+const failed = (banner: string = P.serverRefusal): LocationActionState => ({
+  banner,
+  stamp: Date.now(),
+});
 
 /** Admin only, checked again here (the database checks it too). */
 async function admin() {
@@ -32,7 +42,8 @@ async function refusal(error: {
       stamp: Date.now(),
     };
   const f = fieldProblemFor(error.message);
-  return f ? { errors: { [f.field]: f.message }, stamp: Date.now() } : failed();
+  if (f) return { errors: { [f.field]: f.message }, stamp: Date.now() };
+  return failed(notFoundMessage(error.message, 'location') ?? P.serverRefusal);
 }
 
 /** COPY-028a L7 to L9: a blank name is refused here, a repeated name by the database. */

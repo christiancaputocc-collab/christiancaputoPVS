@@ -10,6 +10,7 @@ import {
   isProductGroup,
   itemLabel,
   P,
+  notFoundMessage,
   pvsCode,
   validateItemForm,
   type ItemFormValues,
@@ -128,7 +129,8 @@ export async function saveItem(_p: ItemActionState, f: FormData): Promise<ItemAc
       return { errors: { barcodes: message }, barcodeTaken: barcode ?? '', stamp: Date.now() };
     }
     const p = fieldProblemFor(error.message);
-    return p ? { errors: { [p.field]: p.message }, stamp: Date.now() } : failed();
+    if (p) return { errors: { [p.field]: p.message }, stamp: Date.now() };
+    return failed(notFoundMessage(error.message, 'item') ?? P.serverRefusal);
   }
   revalidatePath('/app/inventory', 'layout');
   revalidatePath('/app/locations');
@@ -149,7 +151,7 @@ export async function deleteItem(_p: ItemActionState, f: FormData): Promise<Item
     .eq('clinic_id', clinic.id)
     .maybeSingle();
   const { error } = await supabase.rpc('delete_item', { p_clinic: clinic.id, p_item: itemId });
-  if (error) return failed();
+  if (error) return failed(notFoundMessage(error.message, 'item') ?? P.serverRefusal);
   const b = before as Pick<
     ItemRow,
     'item_name' | 'product_group' | 'strength' | 'dosage_form'

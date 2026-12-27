@@ -8,6 +8,7 @@ import {
   createOnReceiveRpcArgs,
   decodeScanSymbol,
   linkBarcodeRefusal,
+  notFoundMessage,
   newReceiptObjectId,
   storeReceiptPhoto,
   validateCreateOnReceive,
@@ -110,7 +111,8 @@ export async function receiveStockAction(
   if (!built.ok) return { errors: built.errors, stamp: Date.now() };
 
   const { data, error } = await supabase.rpc('receive_stock', built.args);
-  if (error) return { banner: P.serverRefusal, stamp: Date.now() };
+  if (error)
+    return { banner: notFoundMessage(error.message) ?? P.serverRefusal, stamp: Date.now() };
   revalidatePath('/app/inventory');
   revalidatePath(`/app/inventory/${itemId}`);
   const lotId = (data as { stock_lot_id?: string } | null)?.stock_lot_id;

@@ -347,6 +347,9 @@ export const P = {
   goToInventory: 'Go to Inventory',
   desktopOnly: 'You can open this page on a computer.',
   serverRefusal: SERVER_REFUSAL,
+  // PVS-032 (Session 4 Q2, BRIEF-032): plain not-found messages for a missing or removed item or location.
+  itemNotFound: 'This item wasn’t found.',
+  locationNotFound: 'This location wasn’t found.',
   errorSummaryTitle: 'There’s a problem',
   dash: '—',
 

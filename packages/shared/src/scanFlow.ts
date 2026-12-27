@@ -8,6 +8,7 @@ import { isControlledGroup, isDrugGroup } from './itemLabel';
 import { validateItemForm } from './items';
 import { findNdcCatalogByDigits } from './ndcCatalog';
 import { formatNdc, ndcDigits, type NdcPattern } from './ndc';
+import { notFoundMessage } from './errors';
 import { P } from './placeholders';
 import type { ProductGroup } from './roles';
 import {
@@ -338,7 +339,7 @@ export function shouldAdvanceAfterLink(ok: boolean): boolean {
 
 export function linkBarcodeRefusal(errorMessage: string | null | undefined): string {
   if ((errorMessage ?? '').includes('taken:barcode')) return P.barcodeTaken('another item', null);
-  return P.serverRefusal;
+  return notFoundMessage(errorMessage) ?? P.serverRefusal;
 }
 
 export type ScanFlowStep =

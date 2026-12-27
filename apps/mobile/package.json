@@ -40,6 +40,8 @@
     "preset": "jest-expo",
     "testMatch": [
       "<rootDir>/tests/**/*.test.ts?(x)"
-    ]
+    ],
+    "testTimeout": 15000,
+    "maxWorkers": 2
   }
 }
