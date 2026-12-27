@@ -6,6 +6,8 @@ import {
   isProductGroup,
   P,
   pvsCode,
+  describeReportPage,
+  reportPageName,
   submitSupportReport,
   todayInZone,
   validateSwitchForm,
@@ -190,6 +192,11 @@ export async function sendAppReport(_p: ReportState, f: FormData): Promise<Repor
   const details = s(f, 'details');
   if (!details.trim()) return { errors: { details: P.enterAppReportDetails }, stamp: Date.now() };
   const kind = s(f, 'kind') === 'something_wrong' ? 'something_wrong' : 'issue';
+  // PVS-033C: record the page the report came from: a readable page name plus the path in
+  // `screen` (so the saved row and the email subject and body name it), and the path and page
+  // name separately in metadata.
+  const path = screenPath(s(f, 'screen'));
+  const page = reportPageName(path);
   const result = await submitSupportReport(
     await supportReportStore(),
     {
@@ -200,35 +207,9 @@ export async function sendAppReport(_p: ReportState, f: FormData): Promise<Repor
       userEmail: session.email || null,
       userRole: role,
       kind,
-      screen: screenPath(s(f, 'screen')),
+      screen: describeReportPage(path),
       details: details.trim(),
-    },
-    reportEnv(),
-  );
-  return result.submitted ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
-}
-
-/**
- * PVS-033: thumbs rating for the current screen. Thumbs up saves `thumbs_up` (database only).
- * Thumbs down saves a `low_rating` ticket with the optional short note, then emails it.
- */
-export async function sendRating(_p: ReportState, f: FormData): Promise<ReportState> {
-  const { clinic, role, session } = await requireShell();
-  const rating = s(f, 'rating');
-  if (rating !== 'up' && rating !== 'down') return { failed: true, stamp: Date.now() };
-  const details = s(f, 'details').trim();
-  const result = await submitSupportReport(
-    await supportReportStore(),
-    {
-      clinicId: clinic.id,
-      clinicName: clinic.name,
-      userId: session.id,
-      userName: session.name,
-      userEmail: session.email || null,
-      userRole: role,
-      kind: rating === 'up' ? 'thumbs_up' : 'low_rating',
-      screen: screenPath(s(f, 'screen')),
-      details: rating === 'down' && details ? details : null,
+      metadata: page ? { pathname: path, page } : { pathname: path },
     },
     reportEnv(),
   );
