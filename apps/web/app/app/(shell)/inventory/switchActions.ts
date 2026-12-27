@@ -6,6 +6,7 @@ import {
   isProductGroup,
   P,
   pvsCode,
+  submitSupportReport,
   todayInZone,
   validateSwitchForm,
   type FederalResult,
@@ -14,6 +15,7 @@ import {
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireShell } from '@/lib/session';
+import { supportReportStore } from '@/lib/supportReportStore';
 import { supabaseServer } from '@/lib/supabase/server';
 
 /**
@@ -143,59 +145,106 @@ export interface ReportState {
 }
 
 /**
- * Report an issue (P4d to P4g; owner 14:51 CT; addendum check 185). The destination is one config
- * setting, `PVS_REPORT_INBOX`, set before launch. No address is written anywhere in code, and there
- * is no mailto path. While the setting is empty the stub sends nothing and fails safely (P4g).
- * No mail transport exists in this ticket either, so a filled setting fails the same way until
- * one is wired (a config and transport change, never a UI change).
+ * Report an issue (P4d to P4g; owner 14:51 CT; addendum check 185), from the schedule-switch flow.
+ * PVS-033: saved to support_reports first, then emailed through Resend. Once saved, the report
+ * counts as sent even if email is not configured or fails. No address is written in code, and
+ * there is no mailto path.
  */
 export async function sendReport(_p: ReportState, f: FormData): Promise<ReportState> {
   const { clinic, role, session } = await requireShell();
   if (!isAdminRole(role)) return { failed: true, stamp: Date.now() };
   const details = s(f, 'details');
   if (!details.trim()) return { errors: { details: P.enterReportDetails }, stamp: Date.now() };
-  const destination = process.env.PVS_REPORT_INBOX?.trim() ?? '';
-  const sent = destination
-    ? await deliverReport(destination, {
-        clinic: clinic.id,
-        item: s(f, 'item_id'),
+  const result = await submitSupportReport(
+    await supportReportStore(),
+    {
+      clinicId: clinic.id,
+      clinicName: clinic.name,
+      userId: session.id,
+      userName: session.name,
+      userEmail: session.email || null,
+      userRole: role,
+      kind: 'issue',
+      screen: `/app/inventory/${s(f, 'item_id')}`,
+      details: details.trim(),
+      metadata: {
+        source: 'schedule_switch',
+        item_id: s(f, 'item_id'),
         label: s(f, 'label'),
         ndc: s(f, 'ndc'),
         matched_row: s(f, 'row_id'),
-        by: session.name,
-        at: new Date().toISOString(),
-        details: details.trim(),
-      })
-    : false;
-  return sent ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
+      },
+    },
+    reportEnv(),
+  );
+  return result.submitted ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
 }
 
 /**
  * PVS-028b B6 (owner 12:55 CT, Checks 215–218): App-wide "Report an issue" reachable by every
- * signed-in user in every role. Uses the same `PVS_REPORT_INBOX` destination and safe-failure contract.
+ * signed-in user in every role. PVS-033: the same unified form also opens from the
+ * "Something's wrong" button; `kind` records which entry was used. Database first, then Resend.
  */
 export async function sendAppReport(_p: ReportState, f: FormData): Promise<ReportState> {
   const { clinic, role, session } = await requireShell();
   const details = s(f, 'details');
   if (!details.trim()) return { errors: { details: P.enterAppReportDetails }, stamp: Date.now() };
-  const destination = process.env.PVS_REPORT_INBOX?.trim() ?? '';
-  const sent = destination
-    ? await deliverReport(destination, {
-        clinic: clinic.id,
-        clinic_name: clinic.name,
-        role,
-        screen: s(f, 'screen'),
-        by: session.name,
-        at: new Date().toISOString(),
-        details: details.trim(),
-      })
-    : false;
-  return sent ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
+  const kind = s(f, 'kind') === 'something_wrong' ? 'something_wrong' : 'issue';
+  const result = await submitSupportReport(
+    await supportReportStore(),
+    {
+      clinicId: clinic.id,
+      clinicName: clinic.name,
+      userId: session.id,
+      userName: session.name,
+      userEmail: session.email || null,
+      userRole: role,
+      kind,
+      screen: screenPath(s(f, 'screen')),
+      details: details.trim(),
+    },
+    reportEnv(),
+  );
+  return result.submitted ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
 }
 
-/** The transport for a report. None is wired in PVS-028a/028b, so this never reports success. */
-async function deliverReport(to: string, report: Record<string, string>): Promise<boolean> {
-  void to;
-  void report;
-  return false;
+/**
+ * PVS-033: thumbs rating for the current screen. Thumbs up saves `thumbs_up` (database only).
+ * Thumbs down saves a `low_rating` ticket with the optional short note, then emails it.
+ */
+export async function sendRating(_p: ReportState, f: FormData): Promise<ReportState> {
+  const { clinic, role, session } = await requireShell();
+  const rating = s(f, 'rating');
+  if (rating !== 'up' && rating !== 'down') return { failed: true, stamp: Date.now() };
+  const details = s(f, 'details').trim();
+  const result = await submitSupportReport(
+    await supportReportStore(),
+    {
+      clinicId: clinic.id,
+      clinicName: clinic.name,
+      userId: session.id,
+      userName: session.name,
+      userEmail: session.email || null,
+      userRole: role,
+      kind: rating === 'up' ? 'thumbs_up' : 'low_rating',
+      screen: screenPath(s(f, 'screen')),
+      details: rating === 'down' && details ? details : null,
+    },
+    reportEnv(),
+  );
+  return result.submitted ? { sent: true, stamp: Date.now() } : { failed: true, stamp: Date.now() };
+}
+
+/** Only an in-app path is stored as the screen. */
+function screenPath(v: string): string {
+  const path = v.trim();
+  return path.startsWith('/app') && path.length <= 300 ? path : '/app';
+}
+
+function reportEnv() {
+  return {
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    PVS_REPORT_INBOX: process.env.PVS_REPORT_INBOX,
+    PVS_REPORT_FROM: process.env.PVS_REPORT_FROM,
+  };
 }
