@@ -2824,6 +2824,14 @@ dialog.dialog.pv-sdialog[open] {
   white-space: nowrap;
   margin-right: var(--space-3);
 }
+/* PVS-033B: below the compact breakpoint the bar already holds Menu, the mark, the clinic name,
+   optional Switch and Account. Hide the top-bar button there; the Account menu keeps
+   "Report an issue", which opens the same form. */
+@media (max-width: 47.99rem) {
+  .something-wrong {
+    display: none;
+  }
+}
 .screen-rating {
   display: flex;
   align-items: center;
