@@ -2,7 +2,7 @@
 
 import { P, ROLE_LABELS, type Role, type UnifiedReportKind } from '@pvs/shared';
 import { usePathname } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   sendAppReport,
   sendRating,
@@ -117,6 +117,22 @@ export function SomethingWrongButton({ clinicName, role }: { clinicName: string;
 }
 
 /**
+ * PVS-033B: a counter that goes up whenever in-flight rating responses stop belonging to what is
+ * on screen (screen change, dialog close). A request keeps the value it started with and applies
+ * its result only while that value is still current.
+ */
+export function createRatingGuard() {
+  let generation = 0;
+  return {
+    start: () => generation,
+    invalidate: () => {
+      generation += 1;
+    },
+    isCurrent: (started: number) => started === generation,
+  };
+}
+
+/**
  * PVS-033: subtle thumbs rating for the current screen. Thumbs up saves a positive rating
  * (database only). Thumbs down opens the short low-rating ticket prompt.
  */
@@ -126,24 +142,30 @@ export function ScreenRating() {
   const [downOpen, setDownOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ratedPath, setRatedPath] = useState(pathname);
-  useEffect(() => {
-    if (ratedPath !== pathname) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- a new screen starts unrated
-      setRatedPath(pathname);
-      setState({});
-      setDownOpen(false);
-    }
-  }, [pathname, ratedPath]);
+  // PVS-033B: ScreenRating stays mounted across route changes, so a response is tied to the
+  // screen that started it. A new screen invalidates older requests and starts idle.
+  const [guard] = useState(createRatingGuard);
+  if (ratedPath !== pathname) {
+    // Adjust state during render when the screen changes, so the new screen never paints the
+    // previous screen's result or its disabled thumbs up.
+    guard.invalidate();
+    setRatedPath(pathname);
+    setState({});
+    setDownOpen(false);
+    setBusy(false);
+  }
   const up = async () => {
     if (busy) return;
+    const started = guard.start();
     setBusy(true);
     const data = new FormData();
     data.set('rating', 'up');
     data.set('screen', pathname);
     try {
-      setState(await sendRating({}, data));
+      const res = await sendRating({}, data);
+      if (guard.isCurrent(started)) setState(res);
     } finally {
-      setBusy(false);
+      if (guard.isCurrent(started)) setBusy(false);
     }
   };
   return (
@@ -181,6 +203,7 @@ export function ScreenRating() {
         key={downOpen ? 'open' : 'closed'}
         open={downOpen}
         screen={pathname}
+        guard={guard}
         onClose={() => setDownOpen(false)}
         onSent={() => {
           setDownOpen(false);
@@ -194,41 +217,63 @@ export function ScreenRating() {
 function LowRatingDialog({
   open,
   screen,
+  guard,
   onClose,
   onSent,
 }: {
   open: boolean;
   screen: string;
+  guard: ReturnType<typeof createRatingGuard>;
   onClose: () => void;
   onSent: () => void;
 }) {
   const formId = useId();
   const [state, setState] = useState<ReportState>({});
   const [pending, setPending] = useState(false);
+  // PVS-033B: each submit belongs to this dialog opening. Closing, cancelling, dismissing,
+  // unmounting, or a screen change ends it, so a late response is dropped.
+  const [session] = useState(createRatingGuard);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      session.invalidate();
+    };
+  }, [session]);
+  const close = () => {
+    session.invalidate();
+    onClose();
+  };
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (pending) return;
     const data = new FormData(e.currentTarget);
+    const started = session.start();
+    const startedScreen = guard.start();
+    const current = () =>
+      mounted.current && session.isCurrent(started) && guard.isCurrent(startedScreen);
     setPending(true);
     try {
       const res = await sendRating({}, data);
+      if (!current()) return;
       setState(res);
       if (res.sent) onSent();
     } finally {
-      setPending(false);
+      if (current()) setPending(false);
     }
   };
   return (
     <SwitchDialog
       open={open}
-      onClose={onClose}
+      onClose={close}
       title={P.lowRatingPrompt}
       footer={
         <>
           <SubmitButton pending={pending} form={formId} busyLabel={P.sending}>
             {P.sendReport}
           </SubmitButton>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={close}>
             {P.cancel}
           </button>
         </>
