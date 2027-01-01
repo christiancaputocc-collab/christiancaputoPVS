@@ -1408,6 +1408,25 @@ export const P = {
   enterLot: 'Enter the lot.',
   enterExpiration: 'Enter the expiration date.',
   serialNotUsed: 'Serials from GS1 are ignored in Phase 2.',
+
+  // PVS-034: Adjust count (approved ticket copy only).
+  adjustCount: 'Adjust count',
+  adjustLot: 'Lot',
+  adjustLocation: 'Location',
+  adjustNewCount: 'New count',
+  adjustChangeBy: 'Change by',
+  adjustReason: 'Reason',
+  adjustNote: 'Note (optional)',
+  adjustSave: 'Save adjustment',
+  adjustBy: 'Adjust by',
+  adjustEnterNewCount: 'Enter a new count.',
+  adjustEnterChangeBy: 'Enter an amount to change by.',
+  adjustChooseReason: 'Choose a reason.',
+  adjustZeroChange: 'Enter a change other than zero.',
+  adjustBelowZero: 'That would bring the count below zero.',
+  adjustLocationGone: "This lot's location no longer exists. Move the lot first.",
+  adjustFailed: "Something went wrong. Your count didn't change.",
+  adjustSaved: 'Count updated.',
 } as const;
 
 export type PasswordMessageKey =

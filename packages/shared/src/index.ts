@@ -25,3 +25,4 @@ export * from './scanFlow';
 export * from './labelText';
 export * from './liveScan';
 export * from './supportReports';
+export * from './adjustCount';

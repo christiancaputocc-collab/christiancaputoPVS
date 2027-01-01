@@ -14,6 +14,7 @@ import {
   type ItemDetail,
 } from '@pvs/shared';
 import Link from 'next/link';
+import { AdjustCountButton } from '@/components/AdjustCount';
 import { displayValue } from '@/components/History';
 import { MakerLine } from '@/components/ItemName';
 import { NotAvailable } from '@/components/NotAvailable';
@@ -91,6 +92,9 @@ export default async function ItemDetailPage({
     recorded_by_name: string;
     recorded_at: string;
     stock_lot_id: string;
+    note?: string | null;
+    count_before?: number | null;
+    count_after?: number | null;
   }[] = [];
   let changes: {
     id: number;
@@ -113,7 +117,9 @@ export default async function ItemDetailPage({
       const [{ data }, { data: opening }] = await Promise.all([
         supabase
           .from('stock_movements')
-          .select('id, change, reason, recorded_by_name, recorded_at, stock_lot_id')
+          .select(
+            'id, change, reason, recorded_by_name, recorded_at, stock_lot_id, note, count_before, count_after',
+          )
           .in('stock_lot_id', ids)
           .order('recorded_at', { ascending: false })
           .order('id', { ascending: false })
@@ -170,6 +176,7 @@ export default async function ItemDetailPage({
         <Banner kind="success" title={P.saved.itemAdded(label)} focus />
       ) : null}
       {sp.saved === 'item_saved' ? <Banner kind="success" title={P.saved.itemSaved} focus /> : null}
+      {sp.saved === 'count' ? <Banner kind="success" title={P.adjustSaved} focus /> : null}
       {sp.saved === 'switch_scheduled' && isProductGroup(sp.to ?? '') && ISO.test(sp.date ?? '') ? (
         <Banner
           kind="success"
@@ -194,29 +201,43 @@ export default async function ItemDetailPage({
       <div className="section">
         <div className="page-head pv-head">
           <h1 tabIndex={-1}>{label}</h1>
-          {admin ? (
-            <div className="pv-actions">
-              {!pending ? (
-                <ScheduleSwitchButton
-                  today={clock.today}
-                  item={{
-                    id: itemId,
-                    label,
-                    group: it.product_group,
-                    ndc: it.ndc,
-                    strength: it.strength,
-                    dosage_form: it.dosage_form,
-                    schedule: it.schedule,
-                    units_per_container: it.units_per_container,
-                    hasLots: lots.length > 0,
-                  }}
-                />
-              ) : null}
-              <Link href={`/app/inventory/${itemId}/edit`} className="btn btn-secondary">
-                {P.editItem}
-              </Link>
-            </div>
-          ) : null}
+          <div className="pv-actions">
+            <AdjustCountButton
+              itemId={itemId}
+              productGroup={it.product_group}
+              role={role}
+              lots={lots.map((l) => ({
+                stock_lot_id: l.stock_lot_id,
+                lot_number: l.lot_number,
+                location_id: l.location_id,
+                location_name: l.location_name,
+                on_hand: Number(l.on_hand),
+              }))}
+            />
+            {admin ? (
+              <>
+                {!pending ? (
+                  <ScheduleSwitchButton
+                    today={clock.today}
+                    item={{
+                      id: itemId,
+                      label,
+                      group: it.product_group,
+                      ndc: it.ndc,
+                      strength: it.strength,
+                      dosage_form: it.dosage_form,
+                      schedule: it.schedule,
+                      units_per_container: it.units_per_container,
+                      hasLots: lots.length > 0,
+                    }}
+                  />
+                ) : null}
+                <Link href={`/app/inventory/${itemId}/edit`} className="btn btn-secondary">
+                  {P.editItem}
+                </Link>
+              </>
+            ) : null}
+          </div>
         </div>
         <MakerLine maker={it.manufacturer} />
         <div className="badge-row">
@@ -368,6 +389,12 @@ export default async function ItemDetailPage({
                         {P.col.change}
                       </th>
                       <th scope="col">{P.col.reason}</th>
+                      <th scope="col" className="right">
+                        {P.col.oldValue}
+                      </th>
+                      <th scope="col" className="right">
+                        {P.col.newValue}
+                      </th>
                       <th scope="col">{P.col.who}</th>
                       <th scope="col">{P.col.lotLocation}</th>
                     </tr>
@@ -388,6 +415,13 @@ export default async function ItemDetailPage({
                           <td>
                             {P.movementReasons[m.reason as keyof typeof P.movementReasons] ??
                               m.reason}
+                            {m.note ? ` · ${m.note}` : ''}
+                          </td>
+                          <td className="right">
+                            {m.count_before == null ? P.dash : formatQuantity(m.count_before)}
+                          </td>
+                          <td className="right">
+                            {m.count_after == null ? P.dash : formatQuantity(m.count_after)}
                           </td>
                           <td>{m.recorded_by_name}</td>
                           <td>{lot ? `${lot.lot_number} / ${lot.location_name}` : P.dash}</td>
