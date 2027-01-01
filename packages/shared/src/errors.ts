@@ -51,6 +51,10 @@ const FIELD_CODES: Record<string, FieldProblem> = {
   'invalid:strength': { field: 'strength', message: P.enterStrength },
   'invalid:dosage_form': { field: 'dosage_form', message: P.enterDosageForm },
   role_required: { field: 'role', message: P.chooseARole },
+  // PVS-034 Adjust count
+  'invalid:zero_change': { field: 'quantity', message: P.adjustZeroChange },
+  'invalid:below_zero': { field: 'quantity', message: P.adjustBelowZero },
+  location_deleted: { field: 'lot', message: P.adjustLocationGone },
 };
 
 export function pvsCode(message: string | null | undefined): string | null {
