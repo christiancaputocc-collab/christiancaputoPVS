@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chooseClinic, signOut } from '@/app/app/auth-actions';
 import { AddClinicForm } from './ClinicDialogs';
 import { CancelButton, Dialog } from './Dialog';
-import { ScreenRating, SomethingWrongButton, UnifiedReportDialog } from './Feedback';
+import { PageReportButton, SomethingWrongButton, UnifiedReportDialog } from './Feedback';
 import { Badge, Icon } from './ui';
 
 const NAV: Record<string, { href: string; label: string }> = {
@@ -355,7 +355,7 @@ export function AppShell({
           <div className="content-inner">
             {reminder}
             {children}
-            <ScreenRating />
+            <PageReportButton clinicName={clinic.name} role={role} />
           </div>
         </main>
       </div>

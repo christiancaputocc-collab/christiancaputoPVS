@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_REPORT_FROM,
+  describeReportPage,
   P,
+  reportPageName,
   reportSubject,
   submitSupportReport,
   type SupportReportInput,
@@ -179,6 +181,64 @@ describe('PVS-033 subject tags and copy', () => {
   it('has the approved privacy reminder, button label and low-rating prompt', () => {
     expect(P.reportPrivacyReminder).toBe('Please do not include pet-owner or patient names.');
     expect(P.somethingWrong).toBe("Something's wrong");
-    expect(P.lowRatingPrompt).toBe('What got in the way?');
+    expect(P.reportPageIssue).toBe('Report an issue with this page');
   });
+});
+
+// PVS-033C: reports record the page they were submitted from.
+describe('PVS-033C page of a submitted report', () => {
+  it.each([
+    ['/app/inventory', 'Inventory'],
+    ['/app/inventory/new', 'Add item'],
+    ['/app/inventory/0b6f3c1e-1111-4222-8333-444455556666', 'Item details'],
+    ['/app/inventory/0b6f3c1e-1111-4222-8333-444455556666/edit', 'Edit item'],
+    ['/app/locations', 'Locations'],
+    ['/app/users', 'Users and roles'],
+    ['/app/settings', 'Clinic settings'],
+    ['/app/account', 'Account settings'],
+    ['/app/choose-clinic', 'Choose a clinic'],
+  ])('names %s as %s, with the path', (path, name) => {
+    expect(reportPageName(path)).toBe(name);
+    expect(describeReportPage(path)).toBe(`${name} (${path})`);
+  });
+
+  it('falls back to the path alone for an unknown page', () => {
+    expect(reportPageName('/app/unknown-page')).toBeNull();
+    expect(describeReportPage('/app/unknown-page')).toBe('/app/unknown-page');
+    expect(describeReportPage('/app')).toBe('/app');
+  });
+
+  it.each(['issue', 'something_wrong'] as const)(
+    'puts the page name and path in the saved row and the email subject and body (%s)',
+    async (kind) => {
+      const f = fakeStore();
+      const fetchFn = okFetch();
+      const path = '/app/locations';
+      await submitSupportReport(
+        f.store,
+        {
+          ...base,
+          kind,
+          screen: describeReportPage(path),
+          metadata: { pathname: path, page: reportPageName(path)! },
+        },
+        configured,
+        fetchFn,
+      );
+      expect(f.rows[0]).toMatchObject({
+        kind,
+        screen: 'Locations (/app/locations)',
+        metadata: { pathname: '/app/locations', page: 'Locations' },
+      });
+      const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [
+        string,
+        RequestInit,
+      ];
+      const body = JSON.parse(String(init.body));
+      expect(body.subject).toContain('Locations (/app/locations)');
+      expect(body.text).toContain('Screen: Locations (/app/locations)');
+      expect(body.text).toContain('pathname: /app/locations');
+      expect(body.text).toContain('page: Locations');
+    },
+  );
 });

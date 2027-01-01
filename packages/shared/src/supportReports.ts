@@ -1,3 +1,5 @@
+import { P } from './placeholders';
+
 /**
  * PVS-033 (BRIEF-033; Session 8, ticket 15): support and feedback reports. Every submission is saved
  * to the database first, then emailed through Resend's HTTP API. Once the database save succeeds the
@@ -185,4 +187,34 @@ export async function submitSupportReport(
   }
   await record(store, saved.id, status, error);
   return { submitted: true, emailStatus: status };
+}
+
+/**
+ * PVS-033C: readable names for the desktop pages a report can come from, using each page's own
+ * title. Matched in order; the first match wins. A path with no match is reported by path alone.
+ */
+const REPORT_PAGES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^\/app\/inventory$/, P.inventoryTitle],
+  [/^\/app\/inventory\/new$/, P.addItem],
+  [/^\/app\/inventory\/[^/]+\/edit$/, P.editItem],
+  [/^\/app\/inventory\/[^/]+$/, P.itemDetails],
+  [/^\/app\/locations$/, P.locationsTitle],
+  [/^\/app\/users$/, P.usersTitle],
+  [/^\/app\/settings$/, P.settingsTitle],
+  [/^\/app\/clinics$/, P.settingsTitle],
+  [/^\/app\/account$/, P.accountSettings],
+  [/^\/app\/choose-clinic$/, P.chooseClinicTitle],
+];
+
+/** The readable name of the page at `pathname`, or null when the path is not a known page. */
+export function reportPageName(pathname: string): string | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  for (const [pattern, name] of REPORT_PAGES) if (pattern.test(path)) return name;
+  return null;
+}
+
+/** "Inventory (/app/inventory)", or the path alone when the page has no known name. */
+export function describeReportPage(pathname: string): string {
+  const name = reportPageName(pathname);
+  return name ? `${name} (${pathname})` : pathname;
 }

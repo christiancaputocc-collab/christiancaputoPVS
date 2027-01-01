@@ -1140,13 +1140,11 @@ export const P = {
   reportIncludes: 'Your report includes this item, its NDC and the matched list row.',
   reportDetailsLabel: 'What looks wrong?',
   enterAppReportDetails: 'Describe the issue before sending.',
-  // PVS-033 (BRIEF-033): Something's wrong, the unified form, and thumbs ratings.
+  // PVS-033 (BRIEF-033): Something's wrong and the unified form.
   somethingWrong: "Something's wrong",
   reportPrivacyReminder: 'Please do not include pet-owner or patient names.',
-  lowRatingPrompt: 'What got in the way?',
-  thumbsUp: 'Thumbs up',
-  thumbsDown: 'Thumbs down',
-  screenRatingLabel: 'Rate this screen',
+  // PVS-033C: replaces the thumbs rating at the bottom of desktop page content.
+  reportPageIssue: 'Report an issue with this page',
   deaSchedulesLink: 'See DEA’s controlled substance list',
   // PVS-028b B5: Controlled-substance gate on Add/Edit item (⚠ DRAFT)
   controlledGateTitle: 'This is a controlled substance',

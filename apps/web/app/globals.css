@@ -2819,7 +2819,7 @@ dialog.dialog.pv-sdialog[open] {
   color: var(--color-text-muted, #525d60);
 }
 
-/* PVS-033: Something's wrong button and the subtle screen rating. */
+/* PVS-033: Something's wrong button. PVS-033C: the subtle page report button. */
 .something-wrong {
   white-space: nowrap;
   margin-right: var(--space-3);
@@ -2832,14 +2832,12 @@ dialog.dialog.pv-sdialog[open] {
     display: none;
   }
 }
-.screen-rating {
+.page-report {
   display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2);
   margin-top: var(--space-6);
 }
-.screen-rating-button {
+.page-report-button {
   color: var(--color-text-muted, var(--color-primary));
   font-size: var(--font-small-size);
 }
