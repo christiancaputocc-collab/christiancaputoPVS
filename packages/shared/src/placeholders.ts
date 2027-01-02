@@ -327,6 +327,7 @@ export const P = {
   mainNav: 'Main',
   skipToContent: 'Skip to main content',
   nav: {
+    home: 'Home',
     inventory: 'Inventory',
     locations: 'Locations', // COPY-028a L1
     users: 'Users and roles',
@@ -1427,6 +1428,65 @@ export const P = {
   adjustLocationGone: "This lot's location no longer exists. Move the lot first.",
   adjustFailed: "Something went wrong. Your count didn't change.",
   adjustSaved: 'Count updated.',
+
+  // PVS-035 usage graphs. Copy from BRIEF-035, LAYOUT-035, and Chief of Staff answers.
+  // Strings marked TODO were not in the brief or layout.
+  homeTitle: 'Home',
+  usageHeading: 'Usage',
+  usageRangeLabel: 'Date range',
+  usageRangeOption: {
+    '30d': '30 days',
+    '90d': '90 days',
+    '12m': '12 months',
+    custom: 'Custom',
+  },
+  usageLinesLabel: 'Lines',
+  usageDispensed: 'Dispensed',
+  usageWasted: 'Wasted',
+  usageDispensedOff: 'Dispensed (off)',
+  usageWastedOff: 'Wasted (off)',
+  usageLegend: 'Legend',
+  usageChartHelp:
+    'Use the Left and Right arrow keys to move between periods. Home and End go to the first and last period.',
+  usageChartName: (name: string) => `Usage graph for ${name}`,
+  usageAmountAxis: (unit: string) => `Amount (${unit})`,
+  usageShowTable: 'Show data table',
+  usageHideTable: 'Hide data table',
+  usageTableCaption: (name: string, from: string, to: string) =>
+    `Usage for ${name}, ${from} to ${to}`,
+  usagePeriodCol: 'Period',
+  usageDownload: 'Download CSV',
+  usageDownloadUsage: 'Download CSV for usage',
+  usageDownloadTop: 'Download CSV for top dispensed items',
+  usageDownloadScreen: "Download what's on screen",
+  usageDownloadScreenHelp: 'The periods and lines shown in the graph',
+  usageDownloadEntries: 'Download every entry in this range',
+  usageDownloadEntriesHelp: 'One row for each dispense and waste entry',
+  usageDownloadNeedLine: "Turn on a line to download what's on screen.",
+  usageDownloadNoEntries: 'No entries in this date range.',
+  usagePreparingCsv: 'Preparing CSV…',
+  usagePreparingCsvAnnounce: 'Preparing CSV',
+  usageCsvStarted: 'CSV download started.',
+  usageCsvFailed: "The CSV couldn't be downloaded. Open Download CSV and try again.",
+  usagePrefFailed: "Your line choice couldn't be saved. Try again.",
+  usageBothOff: 'Both lines are off. Turn one on to see usage.',
+  usageLittleHistory: 'Not much history yet',
+  usageNeverTitle: 'No dispensed or wasted amounts recorded for this item.',
+  usageNeverLine: 'Usage appears here after an adjustment with the reason dispensed or waste.',
+  usageRangeEmpty: (from: string, to: string) =>
+    `No dispensed or wasted amounts from ${from} to ${to}. Try a longer date range.`,
+  usageLoadingAnnounce: 'Loading usage',
+  usageTopHeading: 'Top dispensed items',
+  usageTopPeriod: (from: string, to: string) =>
+    `Last 30 days: ${from} to ${to}. Ranked by amount dispensed. All locations.`,
+  usageTopUnit: 'Unit',
+  usageTopEmpty: 'Nothing dispensed in the last 30 days',
+  usageTopScreenHelp: (unit: string) => `The list shown for ${unit}`,
+  usageTopEntriesHelp: 'One row for each dispense entry for these items',
+  usageRankHidden: (n: number) => `Rank ${n}`,
+  usageRangeTooLong: 'Choose a range of 24 months or less.',
+  usagePartialPeriod: '(partial period)',
+  usageInProgress: '(in progress)',
 } as const;
 
 export type PasswordMessageKey =

@@ -11,6 +11,7 @@ import { PageReportButton, SomethingWrongButton, UnifiedReportDialog } from './F
 import { Badge, Icon } from './ui';
 
 const NAV: Record<string, { href: string; label: string }> = {
+  home: { href: '/app', label: P.nav.home },
   inventory: { href: '/app/inventory', label: P.nav.inventory },
   locations: { href: '/app/locations', label: P.nav.locations },
   users: { href: '/app/users', label: P.nav.users },
@@ -336,7 +337,10 @@ export function AppShell({
           <ul>
             {screens.map((s) => {
               const item = NAV[s]!;
-              const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const current =
+                item.href === '/app'
+                  ? pathname === '/app'
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <li key={s}>
                   <Link

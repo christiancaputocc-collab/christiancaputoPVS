@@ -6,6 +6,7 @@ import {
   checkNewPassword,
   fieldProblemFor,
   interpretOwnPasswordResult,
+  landingPath,
   P,
   pvsCode,
   signedOutOthers,
@@ -53,7 +54,7 @@ export async function signIn(_prev: FormState, form: FormData): Promise<FormStat
   (await cookies()).delete(CLINIC_COOKIE);
   if (session.must_change_password) redirect('/app/change-password');
   if (session.role === 'owner' && session.clinics.length > 1) redirect('/app/choose-clinic');
-  redirect('/app/inventory');
+  redirect(landingPath(session.role));
 }
 
 export async function signOut() {
@@ -134,7 +135,9 @@ export async function changeTemporaryPassword(
     if (pvsCode(error.message) === 'stale_session') return { banner: P.s1bStaleSession };
     return { banner: P.serverRefusal };
   }
-  redirect('/app/inventory?saved=password');
+  const { data: after } = await supabase.rpc('my_session');
+  const next = after as MySession | null;
+  redirect(`${landingPath(next?.role ?? 'staff_member')}?saved=password`);
 }
 
 /** S2: choose (after sign-in) or switch (mid-session). The server only accepts the Owner's clinics. */
@@ -148,9 +151,10 @@ export async function chooseClinic(form: FormData) {
     redirect('/app/sign-in?signed_out=1');
   (await cookies()).set(CLINIC_COOKIE, clinicId, { httpOnly: true, sameSite: 'lax', path: '/' });
   // A14: same screen type for the new clinic, except Item detail goes to Inventory.
-  const allowed = ['/app/inventory', '/app/users', '/app/settings', '/app/account'];
-  const target = allowed.includes(back) ? back : '/app/inventory';
-  redirect(back ? `${target}?switched=${clinicId}` : '/app/inventory');
+  const allowed = ['/app', '/app/inventory', '/app/users', '/app/settings', '/app/account'];
+  const fallback = landingPath(session.role);
+  const target = allowed.includes(back) ? back : fallback;
+  redirect(back ? `${target}?switched=${clinicId}` : fallback);
 }
 
 /**

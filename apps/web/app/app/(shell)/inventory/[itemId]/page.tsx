@@ -15,6 +15,7 @@ import {
 } from '@pvs/shared';
 import Link from 'next/link';
 import { AdjustCountButton } from '@/components/AdjustCount';
+import { UsageGraph } from '@/components/UsageGraph';
 import { displayValue } from '@/components/History';
 import { MakerLine } from '@/components/ItemName';
 import { NotAvailable } from '@/components/NotAvailable';
@@ -32,6 +33,7 @@ import {
 import { requireShell } from '@/lib/session';
 import { supabaseServer } from '@/lib/supabase/server';
 import { clinicClock, loadPendingSwitch } from '@/lib/switchData';
+import { clinicFirstDay, loadItemUsage, loadUsagePreferences } from '@/lib/usageData';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 20;
@@ -83,6 +85,11 @@ export default async function ItemDetailPage({
   // PVS-028a addendum: the pending switch (every role, §3.12) and clinic time for the dialog.
   const clock = await clinicClock(clinic.id);
   const pending = await loadPendingSwitch(itemId, clock.timeZone);
+  const usage = admin ? await loadItemUsage(clinic.id, itemId, '30d') : null;
+  const usagePrefs = admin ? await loadUsagePreferences() : null;
+  const firstDay = admin
+    ? ((await clinicFirstDay(clinic.id, clock.timeZone)) ?? clock.today)
+    : clock.today;
   // History only for IM and Owner (decision 28, check 36): not queried, not sent for others.
   const timeZone = clock.timeZone;
   let moves: {
@@ -371,6 +378,19 @@ export default async function ItemDetailPage({
           )}
         </section>
       </div>
+      {admin ? (
+        <UsageGraph
+          itemId={itemId}
+          itemName={label}
+          productGroup={it.product_group}
+          initial={usage}
+          prefs={usagePrefs}
+          firstDay={firstDay}
+          today={clock.today}
+          timeZone={timeZone}
+          loadError={usage == null || usagePrefs == null}
+        />
+      ) : null}
       {admin ? (
         <section className="section" aria-labelledby="h-moves">
           <h2 className="font-h3" id="h-moves">

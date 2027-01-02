@@ -41,11 +41,16 @@ export function hasCountPermissionToggle(role: Role): boolean {
 /** Navigation per role (LAYOUT-009 G1). */
 /** PVS-027: Clinics merged into Clinic settings; Account settings is for everyone (not a nav screen). */
 /** PVS-028a (owner 2026-10-14): Locations is its own item right after Inventory, for IM and Owner. */
-export type Screen = 'inventory' | 'locations' | 'users' | 'settings';
+export type Screen = 'home' | 'inventory' | 'locations' | 'users' | 'settings';
 export function screensFor(role: Role): Screen[] {
-  if (role === 'owner') return ['inventory', 'locations', 'users', 'settings'];
-  if (role === 'inventory_manager') return ['inventory', 'locations', 'users', 'settings'];
+  if (role === 'owner') return ['home', 'inventory', 'locations', 'users', 'settings'];
+  if (role === 'inventory_manager') return ['home', 'inventory', 'locations', 'users', 'settings'];
   return ['inventory'];
+}
+
+/** IM and Owner land on Home; every other role keeps Inventory (QA v1 landing ruling). */
+export function landingPath(role: Role): '/app' | '/app/inventory' {
+  return isAdminRole(role) ? '/app' : '/app/inventory';
 }
 
 /**

@@ -1,4 +1,4 @@
-import { P } from '@pvs/shared';
+import { landingPath, P } from '@pvs/shared';
 import { redirect } from 'next/navigation';
 import { AccountMenu, AppBar, ClinicRows } from '@/components/AppShell';
 import { loadSession } from '@/lib/session';
@@ -7,7 +7,7 @@ import { loadSession } from '@/lib/session';
 export default async function ChooseClinicPage() {
   const session = await loadSession();
   if (session.must_change_password) redirect('/app/change-password');
-  if (session.role !== 'owner' || session.clinics.length < 2) redirect('/app/inventory');
+  if (session.role !== 'owner' || session.clinics.length < 2) redirect(landingPath(session.role));
   return (
     <>
       <AppBar>
