@@ -15,6 +15,7 @@ import {
 } from '@pvs/shared';
 import Link from 'next/link';
 import { AdjustCountButton } from '@/components/AdjustCount';
+import { DispenseItemButton } from '@/components/Dispense';
 import { UsageGraph } from '@/components/UsageGraph';
 import { displayValue } from '@/components/History';
 import { MakerLine } from '@/components/ItemName';
@@ -209,6 +210,17 @@ export default async function ItemDetailPage({
         <div className="page-head pv-head">
           <h1 tabIndex={-1}>{label}</h1>
           <div className="pv-actions">
+            <DispenseItemButton
+              itemId={itemId}
+              productGroup={it.product_group}
+              role={role}
+              lots={lots.map((l) => ({ stock_lot_id: l.stock_lot_id }))}
+              unit={it.unit}
+              itemName={it.name}
+              manufacturer={it.manufacturer}
+              strength={it.strength}
+              dosageForm={it.dosage_form}
+            />
             <AdjustCountButton
               itemId={itemId}
               productGroup={it.product_group}

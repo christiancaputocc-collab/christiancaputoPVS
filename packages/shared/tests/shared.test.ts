@@ -127,7 +127,7 @@ describe('roles (checks 16, 19, 27, 31, 57)', () => {
     expect(addableRoles('veterinarian')).toEqual([]);
   });
   it('nav per role', () => {
-    expect(screensFor('staff_member')).toEqual(['inventory']);
+    expect(screensFor('staff_member')).toEqual(['home', 'inventory']);
     expect(screensFor('inventory_manager')).toEqual([
       'home',
       'inventory',

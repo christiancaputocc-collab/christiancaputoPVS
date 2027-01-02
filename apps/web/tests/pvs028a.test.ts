@@ -64,7 +64,7 @@ describe('check 134: Locations in the sidebar', () => {
       const n = nav(shell(role));
       expect(n).not.toContain(P.nav.locations);
       expect(n).not.toContain('/app/locations');
-      expect(n).not.toContain(P.nav.home);
+      expect(n).toContain(P.nav.home);
     }
   });
 });

@@ -144,7 +144,7 @@ describe('database refusals map to fields, never raw text', () => {
 });
 
 describe('navigation per role (checks 16, 57)', () => {
-  it('Owner and IM see Inventory, Locations, Users and Settings; everyone else sees Inventory only', () => {
+  it('Owner and IM see Home, Inventory, Locations, Users and Settings; everyone else sees Home and Inventory', () => {
     expect(screensFor('owner')).toEqual(['home', 'inventory', 'locations', 'users', 'settings']);
     expect(screensFor('inventory_manager')).toEqual([
       'home',
@@ -159,7 +159,7 @@ describe('navigation per role (checks 16, 57)', () => {
       'technician_controlled',
       'staff_member',
     ] as const) {
-      expect(screensFor(r)).toEqual(['inventory']);
+      expect(screensFor(r)).toEqual(['home', 'inventory']);
     }
   });
 });
