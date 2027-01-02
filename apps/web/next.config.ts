@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@pvs/shared', '@pvs/tokens'],
   async redirects() {
     // The marketing site isn't in this slice; the program lives under /app (STACK-proposal).
-    // '/' still enters the program at /app; Home then sends non-admins on to Inventory.
+    // '/' still enters the program at /app; every role lands on Home (PVS-036).
     return [{ source: '/', destination: '/app', permanent: false }];
   },
 };

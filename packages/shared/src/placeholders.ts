@@ -1487,6 +1487,52 @@ export const P = {
   usageRangeTooLong: 'Choose a range of 24 months or less.',
   usagePartialPeriod: '(partial period)',
   usageInProgress: '(in progress)',
+
+  // PVS-036 Dispense. Copy from LAYOUT-036 section 4, the brief, and Chief of Staff answers.
+  // Strings marked TODO were not in those sources.
+  dispense: 'Dispense',
+  dispenseSearchHelp: 'Search by name, barcode or NDC.',
+  dispenseSearchPlaceholder: 'Name, barcode or NDC',
+  dispenseItemsFound: (n: number) => (n === 1 ? '1 item found' : `${n} items found`),
+  dispenseShowing: (n: number) => `Showing 8 of ${n} items. Type more to narrow the results.`,
+  dispenseNoResults: (query: string) =>
+    `No items you can dispense match "${query}". Check the name, barcode or NDC and try again.`,
+  dispenseChangeItem: 'Change item',
+  dispenseChooseLot: 'Choose a lot.',
+  dispenseLotPlaceholder: 'Choose a lot',
+  dispenseLotOption: (
+    lot: string,
+    location: string,
+    expires: string | null,
+    onHand: string,
+    expired: boolean,
+  ) =>
+    `${lot} / ${location}${expires ? ` · Expires ${expires}` : ''} · ${onHand}${expired ? ' · Expired' : ''}`,
+  dispenseLocationAfterLot: 'Shown after you choose a lot',
+  dispenseLocationFollows: 'The location follows the lot.',
+  dispenseExpiredTitle: 'This lot is expired. You can still dispense from it.',
+  dispenseExpiredBody: (lot: string, date: string) => `Lot ${lot} expiration: ${date}.`,
+  dispenseQuantity: 'Quantity dispensed',
+  dispenseQuantityHelp: 'Enter a whole number.',
+  dispenseQuantityHelpOnHand: (onHand: string) => `Enter a whole number. On-hand count: ${onHand}.`,
+  dispenseNoteHint: "Don't include client or patient names.",
+  dispenseSave: 'Save dispense',
+  dispenseSaved: (amount: string, item: string, lot: string, location: string, remaining: string) =>
+    `Saved. Dispensed ${amount} of ${item} from lot ${lot} in ${location}. On-hand count: ${remaining}.`,
+  dispenseSavedHelp: 'To fix a mistake, use Adjust count with the reason Count correction.',
+  dispenseDone: 'Done',
+  dispenseEnterQuantity: 'Enter the quantity dispensed.',
+  dispenseWholeNumber: 'Enter a whole number greater than zero.',
+  dispenseOverOnHand: (onHand: number, unit: string) =>
+    unit
+      ? `That would bring the count below zero. This lot has ${unitCount(onHand, unit)}. Enter a smaller quantity or choose another lot.`
+      : 'That would bring the count below zero.',
+  dispenseNoStock: 'This item has no lots with stock. Choose another item.',
+  dispenseNoStockDetail: 'This item has no lots with stock.',
+  dispenseNoStockRow: 'No stock to dispense',
+  dispenseNotAllowed: "You can't dispense this item. Nothing was saved.",
+  dispenseFailed:
+    "The dispense couldn't be saved. Check the item's count history before you try again.",
 } as const;
 
 export type PasswordMessageKey =

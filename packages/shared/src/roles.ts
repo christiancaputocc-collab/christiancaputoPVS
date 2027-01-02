@@ -45,12 +45,13 @@ export type Screen = 'home' | 'inventory' | 'locations' | 'users' | 'settings';
 export function screensFor(role: Role): Screen[] {
   if (role === 'owner') return ['home', 'inventory', 'locations', 'users', 'settings'];
   if (role === 'inventory_manager') return ['home', 'inventory', 'locations', 'users', 'settings'];
-  return ['inventory'];
+  return ['home', 'inventory'];
 }
 
-/** IM and Owner land on Home; every other role keeps Inventory (QA v1 landing ruling). */
+/** Every role lands on Home (SITEMAP decision 61; PVS-036). */
 export function landingPath(role: Role): '/app' | '/app/inventory' {
-  return isAdminRole(role) ? '/app' : '/app/inventory';
+  void role;
+  return '/app';
 }
 
 /**

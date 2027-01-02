@@ -21,6 +21,8 @@ export function Dialog({
   children,
   alert,
   describedBy,
+  initialFocusRef,
+  closeLocked,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,20 +30,25 @@ export function Dialog({
   children: ReactNode;
   alert?: boolean;
   describedBy?: string;
+  /** Optional first-focus target. Other dialogs keep focusing the title. */
+  initialFocusRef?: { current: HTMLElement | null };
+  /** When true, Esc and Close do not dismiss (Dispense submit in flight). */
+  closeLocked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const backdrop = useBackdrop(ref, onClose);
+  const backdrop = useBackdrop(ref, closeLocked ? () => undefined : onClose);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) {
       closeOpenTooltip(); // LAYOUT-014 §4.5: a tooltip never shows over a dialog
       d.showModal();
-      titleRef.current?.focus();
+      if (initialFocusRef?.current) initialFocusRef.current.focus();
+      else titleRef.current?.focus();
     } else if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, initialFocusRef]);
   return (
     <dialog
       ref={ref}
@@ -51,7 +58,7 @@ export function Dialog({
       aria-describedby={describedBy}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (!closeLocked) onClose();
       }}
       onPointerDown={backdrop.onPointerDown}
       onClick={backdrop.onClick}
@@ -62,7 +69,14 @@ export function Dialog({
             <h2 id={titleId} className="font-h4" tabIndex={-1} ref={titleRef}>
               {title}
             </h2>
-            <button type="button" className="icon-button" aria-label={P.close} onClick={onClose}>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={P.close}
+              onClick={() => {
+                if (!closeLocked) onClose();
+              }}
+            >
               <Icon name="x" />
             </button>
           </div>

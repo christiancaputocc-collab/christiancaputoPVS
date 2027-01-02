@@ -42,7 +42,7 @@ describe('PVS-035 ranges and grouping', () => {
 });
 
 describe('PVS-035 landing and copy', () => {
-  it('sends IM and Owner to Home and every other role to Inventory', () => {
+  it('sends every role to Home, with Home in the nav', () => {
     expect(landingPath('owner')).toBe('/app');
     expect(landingPath('inventory_manager')).toBe('/app');
     for (const role of [
@@ -51,8 +51,8 @@ describe('PVS-035 landing and copy', () => {
       'technician_controlled',
       'veterinarian',
     ] as const) {
-      expect(landingPath(role)).toBe('/app/inventory');
-      expect(screensFor(role)).toEqual(['inventory']);
+      expect(landingPath(role)).toBe('/app');
+      expect(screensFor(role)).toEqual(['home', 'inventory']);
     }
   });
 

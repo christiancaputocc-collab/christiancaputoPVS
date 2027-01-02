@@ -529,6 +529,14 @@ fieldset.field.has-error {
   color: var(--color-info-700);
   border-color: var(--color-info-700);
 }
+.banner-warning {
+  background: var(--color-warning-50);
+  color: var(--color-warning-800);
+  border-color: var(--color-warning-700);
+}
+.banner-warning .icon {
+  color: var(--color-warning-700);
+}
 .banner .icon {
   margin-top: 2px;
 }
@@ -2797,6 +2805,25 @@ dialog.dialog.pv-sdialog[open] {
 }
 .scan-pick-row:hover {
   border-color: var(--color-brand-teal-600, #097583);
+}
+.home-top {
+  margin-top: var(--space-8);
+}
+.dispense-results {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.dispense-results .scan-pick-row.is-active {
+  background: var(--color-brand-teal-50);
+  border: 2px solid var(--color-primary);
+}
+.dispense-results .scan-pick-row:hover {
+  background: var(--color-brand-teal-50);
+  border-color: var(--color-primary);
+}
+.dispense-results .scan-pick-row.is-disabled {
+  cursor: default;
 }
 .scan-pick-label {
   font-weight: 600;

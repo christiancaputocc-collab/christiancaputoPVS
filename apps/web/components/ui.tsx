@@ -96,7 +96,7 @@ export function Banner({
   focus,
   live = true,
 }: {
-  kind: 'success' | 'error' | 'info';
+  kind: 'success' | 'error' | 'info' | 'warning';
   title: ReactNode;
   children?: ReactNode;
   id?: string;
@@ -104,7 +104,13 @@ export function Banner({
   live?: boolean;
 }) {
   const icon: IconName =
-    kind === 'success' ? 'circle-check' : kind === 'error' ? 'octagon-alert' : 'info';
+    kind === 'success'
+      ? 'circle-check'
+      : kind === 'error'
+        ? 'octagon-alert'
+        : kind === 'warning'
+          ? 'triangle-alert'
+          : 'info';
   return (
     <div
       id={id}

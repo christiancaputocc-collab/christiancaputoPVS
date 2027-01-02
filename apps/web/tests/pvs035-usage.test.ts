@@ -58,6 +58,7 @@ vi.mock('next/navigation', () => ({
   redirect: (to: string) => {
     throw new Error(`redirect ${to}`);
   },
+  useRouter: () => ({ refresh: () => undefined, replace: () => undefined }),
 }));
 
 describe('PVS-035 server guards and wiring', () => {
@@ -75,7 +76,7 @@ describe('PVS-035 server guards and wiring', () => {
     expect(page.indexOf('<UsageGraph')).toBeLessThan(page.indexOf('h-moves'));
   });
 
-  it('lands IM and Owner on Home and other roles on Inventory, with the password-saved banner', () => {
+  it('lands every role on Home, with the password-saved banner and Top 10 only for admins', () => {
     const home = read('../app/app/(shell)/page.tsx');
     const inventory = read('../app/app/(shell)/inventory/page.tsx');
     const auth = read('../app/app/auth-actions.ts');
@@ -83,7 +84,7 @@ describe('PVS-035 server guards and wiring', () => {
     const choose = read('../app/app/choose-clinic/page.tsx');
     const nav = read('../components/AppShell.tsx');
     expect(home).toContain('TopDispensedCard');
-    expect(home).toContain('redirect(`/app/inventory${q}`)');
+    expect(home).toContain('isAdminRole');
     expect(home).toContain("sp.saved === 'password'");
     expect(home).toContain('P.passwordSavedBanner');
     expect(inventory).toContain("sp.saved === 'password'");
@@ -120,10 +121,14 @@ describe('PVS-035 server guards and wiring', () => {
     expect(html).toContain(P.homeTitle);
   });
 
-  it('redirects a staff member from Home to Inventory and keeps the password-saved query', async () => {
+  it('shows Home and the password-saved banner for a staff member, without Top 10', async () => {
     shell.role = 'staff_member';
-    await expect(
-      HomePage({ searchParams: Promise.resolve({ saved: 'password' }) }),
-    ).rejects.toThrow('redirect /app/inventory?saved=password');
+    const html = renderToStaticMarkup(
+      await HomePage({ searchParams: Promise.resolve({ saved: 'password' }) }),
+    );
+    expect(html).toContain(P.passwordSavedBanner);
+    expect(html).toContain(P.homeTitle);
+    expect(html).toContain(P.dispense);
+    expect(html).not.toContain(P.usageTopHeading);
   });
 });

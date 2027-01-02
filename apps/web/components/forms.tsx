@@ -213,6 +213,7 @@ export function SelectField({
   className,
   icon,
   disabled,
+  extraDescribedBy,
 }: {
   name: string;
   label: string;
@@ -225,6 +226,7 @@ export function SelectField({
   className?: string;
   icon?: 'globe';
   disabled?: boolean;
+  extraDescribedBy?: string;
 }) {
   return (
     <Field name={name} label={label} help={help} error={error}>
@@ -235,7 +237,9 @@ export function SelectField({
             name={name}
             className={`select ${className ?? ''}`}
             defaultValue={defaultValue ?? (placeholder !== undefined ? '' : undefined)}
-            aria-describedby={describedBy}
+            aria-describedby={
+              [describedBy, extraDescribedBy].filter(Boolean).join(' ') || undefined
+            }
             aria-required="true"
             aria-invalid={error ? true : undefined}
             onChange={onChange ? (e) => onChange(e.target.value) : undefined}
@@ -359,6 +363,8 @@ export function SubmitButton({
   full,
   busyLabel = P.saving,
   form,
+  forceDisabled,
+  describedBy,
 }: {
   children: ReactNode;
   pending: boolean;
@@ -368,6 +374,8 @@ export function SubmitButton({
   busyLabel?: string;
   /** The form it submits, when it sits outside it (a dialog's fixed footer). */
   form?: string;
+  forceDisabled?: boolean;
+  describedBy?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const restWidth = useRef(0);
@@ -390,9 +398,10 @@ export function SubmitButton({
         form={form}
         className={`btn btn-${kind}${full ? ' btn-full' : ''}`}
         aria-busy={pending || undefined}
-        aria-disabled={pending || undefined}
+        aria-disabled={pending || forceDisabled || undefined}
+        aria-describedby={describedBy}
         onClick={(e) => {
-          if (pending) e.preventDefault();
+          if (pending || forceDisabled) e.preventDefault();
         }}
       >
         {pending ? busyLabel : children}
