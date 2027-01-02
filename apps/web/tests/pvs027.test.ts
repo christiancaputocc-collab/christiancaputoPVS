@@ -99,8 +99,9 @@ describe('PVS-027 copy (COPY-027 Rev 3, approved 2026-10-13 10:06 CT)', () => {
 
 describe('PVS-027 structure', () => {
   it('Clinics is gone from the navigation; Settings stays for the Owner and the IM', () => {
-    expect(screensFor('owner')).toEqual(['inventory', 'locations', 'users', 'settings']);
+    expect(screensFor('owner')).toEqual(['home', 'inventory', 'locations', 'users', 'settings']);
     expect(screensFor('inventory_manager')).toEqual([
+      'home',
       'inventory',
       'locations',
       'users',

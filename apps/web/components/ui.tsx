@@ -94,12 +94,14 @@ export function Banner({
   children,
   id,
   focus,
+  live = true,
 }: {
   kind: 'success' | 'error' | 'info';
   title: ReactNode;
   children?: ReactNode;
   id?: string;
   focus?: boolean;
+  live?: boolean;
 }) {
   const icon: IconName =
     kind === 'success' ? 'circle-check' : kind === 'error' ? 'octagon-alert' : 'info';
@@ -107,7 +109,7 @@ export function Banner({
     <div
       id={id}
       className={`banner banner-${kind}`}
-      role={kind === 'error' ? 'alert' : 'status'}
+      role={kind === 'error' ? 'alert' : live ? 'status' : undefined}
       tabIndex={focus ? -1 : undefined}
     >
       <Icon name={icon} />

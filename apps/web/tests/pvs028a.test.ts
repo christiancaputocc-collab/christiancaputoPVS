@@ -49,7 +49,13 @@ describe('check 134: Locations in the sidebar', () => {
     for (const role of ['owner', 'inventory_manager']) {
       const n = nav(shell(role));
       const labels = [...n.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
-      expect(labels).toEqual([P.nav.inventory, P.nav.locations, P.nav.users, P.nav.settings]);
+      expect(labels).toEqual([
+        P.nav.home,
+        P.nav.inventory,
+        P.nav.locations,
+        P.nav.users,
+        P.nav.settings,
+      ]);
       expect(n).toContain('href="/app/locations"');
     }
   });
@@ -58,6 +64,7 @@ describe('check 134: Locations in the sidebar', () => {
       const n = nav(shell(role));
       expect(n).not.toContain(P.nav.locations);
       expect(n).not.toContain('/app/locations');
+      expect(n).not.toContain(P.nav.home);
     }
   });
 });
